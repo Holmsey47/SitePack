@@ -214,7 +214,7 @@ test('the migration locks the code, hides the hash, and does not commit a pepper
   const vercelText = fs.readFileSync(new URL('../vercel.json', import.meta.url), 'utf8');
   const vercelJson = JSON.parse(vercelText);
   const spa = vercelJson.rewrites.find((rule) => rule.destination === '/index.html');
-  assert.equal(spa.source, '/((?!\\.well-known/).*)');
+  assert.equal(spa.source, '/((?!\\.well-known/|manifest\\.webmanifest$|apple-touch-icon\\.png$|icons/).*)');
   assert.equal(vercelJson.rewrites.some((rule) => rule.source === '/(.*)'), false);
   assert.match(vercelText, /\/assets\/node_modules\/\(\.\*\)/);
   assert.match(vercelText, /\/assets\/vendor_modules\/\$1/);
@@ -231,6 +231,8 @@ test('the migration locks the code, hides the hash, and does not commit a pepper
   const exporter = fs.readFileSync(new URL('../scripts/export-web.mjs', import.meta.url), 'utf8');
   assert.match(exporter, /dist\/vercel\.json/);
   assert.match(exporter, /dist\/\.well-known\/assetlinks\.json/);
+  assert.match(exporter, /manifest\.webmanifest/);
+  assert.match(exporter, /viewport-fit=cover/);
   const example = fs.readFileSync(new URL('../.env.example', import.meta.url), 'utf8');
   assert.match(example, /SUPABASE_SECRET_KEYS/);
   assert.match(example, /sb_secret_/);

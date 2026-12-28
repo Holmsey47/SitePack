@@ -1,3 +1,4 @@
+import { AddHomeHint } from '@/components/add-home-hint';
 import { AppTabs } from '@/components/app-tabs';
 import { SignNudgeCard } from '@/components/sign-nudge';
 import { CompanyLogo } from '@/components/CompanyLogo';
@@ -219,6 +220,7 @@ export default function SitesScreen() {
         {nudgeCard}
         {resetNotice}
         <PhoneStatus />
+        <AddHomeHint />
         {error ? <ErrorText>{error}</ErrorText> : null}
         {loaded && !error && assigned.length === 0 ? (
           <EmptyState icon="apartment" title="You’re not on a site yet — ask your owner" />
@@ -253,6 +255,7 @@ export default function SitesScreen() {
       {nudgeCard}
       {resetNotice}
       <PhoneStatus />
+      <AddHomeHint />
       {showCreate ? <Button label="Create site" onPress={() => router.push('/create-site')} /> : null}
       <Field label="Search sites" value={query} onChangeText={setQuery} placeholder="Oak, Riverside…" autoCapitalize="words" />
       <View style={{ gap: space.md }}>

@@ -1,3 +1,4 @@
+import { BulkUploadPanel } from '@/components/bulk-upload';
 import { useBackOverlay } from '@/components/useBackOverlay';
 import { Button, ChoiceChip, ErrorText, Field, Screen, Title } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
@@ -91,6 +92,51 @@ export default function UploadScreen() {
   }, [allowLeave, navigation, router]);
 
   if (person && !canManageSite(person.role)) return <Redirect href={`/sites/${siteId}`} />;
+
+  if (!replaceId && siteId && person) {
+    return (
+      <View style={{ flex: 1 }}>
+        <Screen>
+          {doneRev ? (
+            <>
+              <Title>{doneRev}</Title>
+              <Button label="Back to pack" onPress={() => router.replace(`/sites/${siteId}`)} />
+            </>
+          ) : (
+            <BulkUploadPanel
+              siteId={siteId}
+              companyId={person.company_id}
+              onBusy={setLoading}
+              onDone={(summary) => setDoneRev(summary)}
+            />
+          )}
+        </Screen>
+        <Modal visible={leaveAsk} transparent animationType="fade" onRequestClose={() => setLeaveAsk(false)}>
+          <View style={{ flex: 1, backgroundColor: 'rgba(8, 10, 14, 0.86)', justifyContent: 'flex-end', padding: 16, gap: 12 }}>
+            <Text style={{ ...textStyle.title }}>This upload is still going.</Text>
+            <Text style={{ ...textStyle.meta }}>
+              The upload keeps going. It becomes current when it finishes.
+            </Text>
+            <Button
+              label="Stay"
+              onPress={() => {
+                pendingAction.current = null;
+                setLeaveAsk(false);
+              }}
+            />
+            <Button
+              label="Leave"
+              variant="secondary"
+              onPress={() => {
+                setLeaveAsk(false);
+                setAllowLeave(true);
+              }}
+            />
+          </View>
+        </Modal>
+      </View>
+    );
+  }
 
   async function pickPdf() {
     const result = await DocumentPicker.getDocumentAsync({
