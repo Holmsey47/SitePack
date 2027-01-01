@@ -1,4 +1,4 @@
-import { unzipSync, type UnzipFileInfo } from 'fflate';
+import { Unzip, UnzipInflate, UnzipPassThrough, unzipSync, type UnzipFileInfo } from 'fflate';
 import {
   MAX_PDF_BYTES,
   MAX_PDFS_PER_BATCH,
@@ -67,9 +67,72 @@ function inspectZipEntries(entries: UnzipFileInfo[]): { pdfCount: number; uncomp
   return { pdfCount, uncompressed };
 }
 
+function concatChunks(chunks: Uint8Array[], total: number): Uint8Array {
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
+}
+
+/** Inflate with a running count of actual bytes, not the ZIP header sizes. */
+export function extractZipBytesCapped(bytes: Uint8Array): Record<string, Uint8Array> {
+  const extracted: Record<string, Uint8Array> = {};
+  let total = 0;
+  let failure: ZipDrawingError | null = null;
+  const unzipper = new Unzip();
+  unzipper.register(UnzipInflate);
+  unzipper.register(UnzipPassThrough);
+  unzipper.onfile = (file) => {
+    if (failure) return;
+    if (zipPathIsUnsafe(file.name)) {
+      failure = new ZipDrawingError('That ZIP has an unsafe file path.');
+      file.terminate();
+      return;
+    }
+    const chunks: Uint8Array[] = [];
+    let fileBytes = 0;
+    file.ondata = (err, chunk, final) => {
+      if (failure) return;
+      if (err) {
+        failure = new ZipDrawingError('Could not read that ZIP.');
+        return;
+      }
+      if (chunk && chunk.byteLength > 0) {
+        fileBytes += chunk.byteLength;
+        total += chunk.byteLength;
+        if (fileBytes > MAX_PDF_BYTES) {
+          failure = new ZipDrawingError('A PDF in that ZIP is over 50 MB.');
+          file.terminate();
+          return;
+        }
+        if (total > MAX_ZIP_UNCOMPRESSED_BYTES) {
+          failure = new ZipDrawingError('That ZIP is over 200 MB uncompressed.');
+          file.terminate();
+          return;
+        }
+        chunks.push(chunk);
+      }
+      if (final && !failure) extracted[file.name] = concatChunks(chunks, fileBytes);
+    };
+    file.start();
+  };
+  try {
+    unzipper.push(bytes, true);
+  } catch (err) {
+    if (err instanceof ZipDrawingError) throw err;
+    throw new ZipDrawingError('Could not read that ZIP.');
+  }
+  if (failure) throw failure;
+  return extracted;
+}
+
 /**
  * Pure-JS ZIP extract. fflate does not use Node zlib, so Hermes and the browser
- * can both read a drawing pack. Directory metadata is checked before inflate.
+ * can both read a drawing pack. Directory metadata is checked before inflate,
+ * then actual extracted bytes are capped while unzipping.
  */
 export function extractDrawingZip(bytes: Uint8Array): {
   files: NamedDrawingFile[];
@@ -92,17 +155,7 @@ export function extractDrawingZip(bytes: Uint8Array): {
   }
   inspectZipEntries(seen);
 
-  let extracted: Record<string, Uint8Array>;
-  try {
-    extracted = unzipSync(bytes, {
-      filter: (file) => {
-        if (zipEntryIsDirectory(file.name, file.attrs)) return false;
-        return shouldSkipDrawingPath(file.name) == null;
-      },
-    });
-  } catch {
-    throw new ZipDrawingError('Could not read that ZIP.');
-  }
+  const extracted = extractZipBytesCapped(bytes);
 
   const files: NamedDrawingFile[] = [];
   const skipped: { path: string; reason: string }[] = [];
@@ -117,6 +170,9 @@ export function extractDrawingZip(bytes: Uint8Array): {
     if (!data) {
       skipped.push({ path: entry.name, reason: 'Could not read that PDF.' });
       continue;
+    }
+    if (data.byteLength > MAX_PDF_BYTES) {
+      throw new ZipDrawingError('A PDF in that ZIP is over 50 MB.');
     }
     files.push({ path: entry.name, bytes: data });
   }

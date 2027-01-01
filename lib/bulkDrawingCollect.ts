@@ -1,10 +1,5 @@
 import { looksLikeZipName, extractDrawingZip, ZipDrawingError } from './bulkDrawingZip.ts';
-import {
-  buildDrawingQueue,
-  type NamedDrawingFile,
-  type QueueBuildResult,
-  DEFAULT_BATCH_REVISION,
-} from './bulkDrawingParser.ts';
+import { buildDrawingQueue, type NamedDrawingFile, type QueueBuildResult } from './bulkDrawingParser.ts';
 
 export type IncomingDrawingFile = {
   path: string;
@@ -12,10 +7,7 @@ export type IncomingDrawingFile = {
 };
 
 /** Expand ZIP archives, then keep only valid PDFs for the review list. */
-export function collectDrawingQueue(
-  incoming: IncomingDrawingFile[],
-  defaultRevision = DEFAULT_BATCH_REVISION
-): QueueBuildResult {
+export function collectDrawingQueue(incoming: IncomingDrawingFile[]): QueueBuildResult {
   const expanded: NamedDrawingFile[] = [];
   const zipSkipped: { path: string; reason: string }[] = [];
   for (const file of incoming) {
@@ -27,7 +19,7 @@ export function collectDrawingQueue(
     }
     expanded.push(file);
   }
-  const built = buildDrawingQueue(expanded, defaultRevision);
+  const built = buildDrawingQueue(expanded);
   const skipped = [...zipSkipped, ...built.skipped];
   return {
     files: built.files,

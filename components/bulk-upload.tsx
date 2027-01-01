@@ -11,19 +11,20 @@ import { repo } from '@/data/index';
 import { newId } from '@/data/newId';
 import type { Drawing } from '@/data/types';
 import { collectDrawingQueue, ZipDrawingError, type IncomingDrawingFile } from '@/lib/bulkDrawingCollect';
+import { type QueuedDrawingFile } from '@/lib/bulkDrawingParser';
 import {
-  applyDefaultRevision,
-  DEFAULT_BATCH_REVISION,
-  type QueuedDrawingFile,
-} from '@/lib/bulkDrawingParser';
-import { batchHasBlockingIssues, matchQueuedDrawings, type MatchedDrawingRow } from '@/lib/bulkDrawingMatch';
+  batchHasBlockingIssues,
+  matchQueuedDrawings,
+  replaceIdForUpload,
+  type MatchedDrawingRow,
+} from '@/lib/bulkDrawingMatch';
 import { commitDrawingFile } from '@/lib/drawingUpload';
 import { pickWebFolder, pickWebPdfsOrZip } from '@/lib/webPickers';
 import { readPickedBytes } from '@/lib/uploadBytes';
 import { hit, space, textStyle, theme } from '@/lib/theme';
 import { Text } from '@/src/theme/text';
 import * as DocumentPicker from 'expo-document-picker';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Platform, View } from 'react-native';
 
 type RowStatus = 'ready' | 'uploading' | 'uploaded' | 'replaced' | 'failed';
@@ -37,11 +38,13 @@ const CONCURRENCY = 2;
 
 function statusFor(row: MatchedDrawingRow, status: RowStatus, reason?: string): string {
   if (status === 'uploaded') return 'Uploaded';
-  if (status === 'replaced') return `Replaced Rev ${row.replacesRevision ?? ''}`.trim();
+  if (status === 'replaced') return `Replaced Rev ${row.replacesRevision ?? row.crossFolder?.revision ?? ''}`.trim();
   if (status === 'failed') return `Failed: ${reason || 'Upload failed'}`;
   if (status === 'uploading') return 'Uploading…';
   if (row.duplicateInBatch) return 'Same title as another file in this batch';
+  if (row.needsRevision) return 'Needs a revision';
   if (row.replacesRevision) return `Replaces Rev ${row.replacesRevision}`;
+  if (row.crossFolderConfirmed && row.crossFolder) return `Replaces Rev ${row.crossFolder.revision}`;
   return 'Ready';
 }
 
@@ -89,8 +92,8 @@ export function BulkUploadPanel({
   const [folderNote, setFolderNote] = useState('');
   const [levelNote, setLevelNote] = useState('');
   const [dated, setDated] = useState(new Date().toISOString().slice(0, 10));
-  const [defaultRevision, setDefaultRevision] = useState(DEFAULT_BATCH_REVISION);
   const [rows, setRows] = useState<ReviewRow[]>([]);
+  const [confirmed, setConfirmed] = useState<Record<string, boolean>>({});
   const [skippedNote, setSkippedNote] = useState('');
   const [error, setError] = useState('');
   const [progress, setProgress] = useState('');
@@ -101,24 +104,36 @@ export function BulkUploadPanel({
   const failed = rows.filter((row) => row.status === 'failed');
   const finished = rows.length > 0 && rows.every((row) => row.status === 'uploaded' || row.status === 'replaced' || row.status === 'failed');
 
-  function rematch(next: QueuedDrawingFile[], drawings = currentDrawings): ReviewRow[] {
-    return matchQueuedDrawings(next, drawings).map((row) => ({
+  function rematch(
+    next: QueuedDrawingFile[],
+    drawings = currentDrawings,
+    nextConfirmed = confirmed,
+    folder = folderName,
+    level = levelName
+  ): ReviewRow[] {
+    return matchQueuedDrawings(next, drawings, { folder, level }, nextConfirmed).map((row) => ({
       ...row,
       status: 'ready' as const,
       statusLine: statusFor(row, 'ready'),
     }));
   }
 
+  useEffect(() => {
+    setRows((current) => (current.length === 0 ? current : rematch(current)));
+    // Folder and level choose the supersede scope for the whole batch.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [folderName, levelName]);
+
   async function ingest(incoming: IncomingDrawingFile[]) {
     setError('');
     try {
       const drawings = await repo.listDrawings(siteId);
       setCurrentDrawings(drawings);
-      const collected = collectDrawingQueue(incoming, defaultRevision);
-      const queued = applyDefaultRevision(collected.files, defaultRevision);
+      const collected = collectDrawingQueue(incoming);
       setSkippedNote(collected.skippedNote);
-      setRows(rematch(queued, drawings));
-      if (queued.length === 0) setError('No PDFs found in that selection.');
+      setConfirmed({});
+      setRows(rematch(collected.files, drawings, {}));
+      if (collected.files.length === 0) setError('No PDFs found in that selection.');
     } catch (err) {
       const message =
         err instanceof ZipDrawingError || err instanceof Error ? err.message : 'Could not read those files.';
@@ -130,6 +145,14 @@ export function BulkUploadPanel({
     setRows((current) => {
       const next = current.map((row) => (row.id === id ? { ...row, ...patch } : row));
       return rematch(next, currentDrawings);
+    });
+  }
+
+  function confirmCrossFolder(id: string, value: boolean) {
+    setConfirmed((current) => {
+      const next = { ...current, [id]: value };
+      setRows((rowsNow) => rematch(rowsNow, currentDrawings, next));
+      return next;
     });
   }
 
@@ -161,6 +184,7 @@ export function BulkUploadPanel({
         );
         setProgress(`Uploading ${Math.min(done + 1, total)} of ${total}… ${row.fileName}`);
         const drawingId = newId();
+        const replaceDrawingId = replaceIdForUpload(row);
         try {
           await commitDrawingFile({
             upload: () =>
@@ -183,13 +207,13 @@ export function BulkUploadPanel({
                 storagePath: uploaded.storagePath,
                 fileSizeBytes: uploaded.fileSizeBytes,
                 contentType: 'application/pdf',
-                replaceDrawingId: row.replaceDrawingId,
+                replaceDrawingId,
                 folder: folderName,
                 level: levelName,
               }),
             remove: (storagePath) => repo.removeUncommittedDrawing(storagePath),
           });
-          const status: RowStatus = row.replaceDrawingId ? 'replaced' : 'uploaded';
+          const status: RowStatus = replaceDrawingId ? 'replaced' : 'uploaded';
           setRows((current) =>
             current.map((item) =>
               item.id === row.id ? { ...item, status, statusLine: statusFor(item, status) } : item
@@ -219,11 +243,6 @@ export function BulkUploadPanel({
   }
 
   const readyCount = rows.filter((row) => row.status === 'ready' || row.status === 'failed').length;
-
-  function onDefaultRevision(value: string) {
-    setDefaultRevision(value);
-    setRows((current) => rematch(applyDefaultRevision(current, value)));
-  }
 
   return (
     <View style={{ gap: space.md, width: '100%', maxWidth: 720, alignSelf: 'center' }}>
@@ -288,7 +307,6 @@ export function BulkUploadPanel({
       <Text style={{ color: levelNote ? theme.danger : theme.text, fontWeight: '700' }}>
         {levelNote || '40 characters at most. Blank is fine.'}
       </Text>
-      <Field label="Default revision" value={defaultRevision} onChangeText={onDefaultRevision} placeholder="A" />
       <Field label="Dated" value={dated} onChangeText={setDated} placeholder="YYYY-MM-DD" />
 
       <BulkDropzone disabled={uploading} onFiles={(files) => void ingest(files)}>
@@ -361,16 +379,37 @@ export function BulkUploadPanel({
             padding: space.md,
             borderRadius: 12,
             borderWidth: 1,
-            borderColor: row.duplicateInBatch || row.status === 'failed' ? theme.danger : theme.line,
+            borderColor: row.duplicateInBatch || row.status === 'failed' || row.needsRevision ? theme.danger : theme.line,
             backgroundColor: theme.surface,
           }}>
           <Muted>{row.fileName}</Muted>
           <Field label="Title" value={row.title} onChangeText={(value) => updateRow(row.id, { title: value })} autoCapitalize="words" />
           <Field label="Sheet number" value={row.sheetNumber} onChangeText={(value) => updateRow(row.id, { sheetNumber: value })} />
-          <Field label="Revision" value={row.revision} onChangeText={(value) => updateRow(row.id, { revision: value })} />
-          <Text style={{ color: row.status === 'failed' || row.duplicateInBatch ? theme.danger : theme.current, fontWeight: '800' }}>
-            {row.statusLine}
-          </Text>
+          <Field label="Revision" value={row.revision} onChangeText={(value) => updateRow(row.id, { revision: value })} placeholder="Required" />
+          {row.needsRevision ? <Text style={[textStyle.bodyStrong, { color: theme.danger }]}>Needs a revision</Text> : null}
+          {row.replacesRevision ? (
+            <Text style={[textStyle.bodyStrong, { color: theme.current }]}>Replaces Rev {row.replacesRevision}</Text>
+          ) : (
+            <Text
+              style={[
+                textStyle.bodyStrong,
+                { color: row.status === 'failed' || row.duplicateInBatch ? theme.danger : theme.current },
+              ]}>
+              {row.statusLine}
+            </Text>
+          )}
+          {row.crossFolder && !row.replaceDrawingId ? (
+            <View style={{ gap: space.sm }}>
+              <Text style={textStyle.bodyStrong}>Also in {row.crossFolder.folder}, replace that one?</Text>
+              <Button
+                label={row.crossFolderConfirmed ? 'Will replace that sheet' : 'Replace that sheet'}
+                variant={row.crossFolderConfirmed ? 'primary' : 'secondary'}
+                minHeight={48}
+                disabled={uploading}
+                onPress={() => confirmCrossFolder(row.id, !row.crossFolderConfirmed)}
+              />
+            </View>
+          ) : null}
           {row.status === 'ready' || row.status === 'failed' ? (
             <Button
               label="Remove"

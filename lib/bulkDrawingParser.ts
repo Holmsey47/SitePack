@@ -4,7 +4,6 @@ import { hasPdfMagic, pdfMagicError } from './pdfMagic.ts';
 export const MAX_PDFS_PER_BATCH = 100;
 export const MAX_PDF_BYTES = 52_428_800;
 export const MAX_ZIP_UNCOMPRESSED_BYTES = 209_715_200;
-export const DEFAULT_BATCH_REVISION = 'A';
 
 export type NamedDrawingFile = {
   path: string;
@@ -74,40 +73,57 @@ export function shouldSkipDrawingPath(path: string): string | null {
 }
 
 function collapseName(stem: string): string {
-  return stem.replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+  return stem.replace(/_/g, ' ').replace(/\.+/g, ' ').replace(/\s+/g, ' ').trim();
 }
-
-/**
- * UK construction revision tokens at the end of a filename.
- * `Rev A`, `Rev-02`, `R01`, `P02`, `C01`, `T01`, `(Rev B)`.
- */
-const REVISION_TAIL =
-  /(?:^|[\s._-])(?:\((?:rev(?:ision)?[\s._-]*)([A-Za-z0-9]{1,6})\)|(?:rev(?:ision)?[\s._-]*)([A-Za-z0-9]{1,6})|([RCPT]\d{1,3}))$/i;
 
 const SHEET_HEAD = /^([A-Za-z]{1,3}-?\d{1,4}[A-Za-z]?)\s+(.+)$/;
 
-export function parseDrawingFileName(fileName: string, defaultRevision = DEFAULT_BATCH_REVISION): ParsedDrawingName {
+/**
+ * Revision tokens anywhere in the name: Rev X, Rev. X, RevX, (Rev B), or a
+ * standalone R3 / P1 / C2 / T01. Sheet numbers such as R-201 stay sheet numbers.
+ */
+const REV_WORD =
+  /(?:^|[^A-Za-z0-9])\(?\s*rev(?:ision)?\.?\s*[-._]?\s*([A-Za-z0-9]{1,6})\s*\)?(?![A-Za-z0-9])/i;
+const REV_SHORT = /(?:^|[^A-Za-z0-9-])([RCPT]\d{1,3})(?![A-Za-z0-9-])/i;
+
+function stripMatch(stem: string, match: RegExpExecArray): string {
+  const start = match.index ?? 0;
+  const end = start + match[0].length;
+  return collapseName(`${stem.slice(0, start)} ${stem.slice(end)}`);
+}
+
+export function findRevisionToken(stem: string): { revision: string; rest: string } | null {
+  const word = REV_WORD.exec(stem);
+  if (word?.[1]) return { revision: word[1], rest: stripMatch(stem, word) };
+  const short = REV_SHORT.exec(stem);
+  if (short?.[1]) return { revision: short[1].toUpperCase(), rest: stripMatch(stem, short) };
+  return null;
+}
+
+export function parseDrawingFileName(fileName: string): ParsedDrawingName {
   const base = fileBaseName(fileName).replace(PDF_EXT, '');
   let stem = collapseName(base);
-  let revision: string | null = null;
-  const revMatch = REVISION_TAIL.exec(stem);
-  if (revMatch && revMatch.index != null) {
-    revision = (revMatch[1] || revMatch[2] || revMatch[3] || '').trim();
-    stem = collapseName(stem.slice(0, revMatch.index));
-  }
   let sheetNumber: string | null = null;
   const sheetMatch = SHEET_HEAD.exec(stem);
   if (sheetMatch) {
     sheetNumber = sheetMatch[1] ?? null;
     stem = collapseName(sheetMatch[2] ?? stem);
   }
+  const found = findRevisionToken(stem);
+  if (found) stem = found.rest;
+  if (!sheetNumber) {
+    const again = SHEET_HEAD.exec(stem);
+    if (again) {
+      sheetNumber = again[1] ?? null;
+      stem = collapseName(again[2] ?? stem);
+    }
+  }
   const title = stem || collapseName(base) || 'Drawing';
-  const revisionFromName = Boolean(revision);
   return {
     title,
     sheetNumber,
-    revision: revisionFromName ? revision : defaultRevision.trim() || DEFAULT_BATCH_REVISION,
-    revisionFromName,
+    revision: found?.revision ?? null,
+    revisionFromName: Boolean(found?.revision),
   };
 }
 
@@ -121,7 +137,7 @@ export function skippedFilesNote(ready: number, skipped: number): string {
 
 export function nextRevision(current: string): string {
   const value = current.trim();
-  if (!value) return DEFAULT_BATCH_REVISION;
+  if (!value) return '';
   const numbered = /^(.*?)(\d+)$/.exec(value);
   if (numbered) {
     const prefix = numbered[1] ?? '';
@@ -168,10 +184,7 @@ export function queueIdFor(path: string): string {
   return `${queueSeq}:${path}`;
 }
 
-export function buildDrawingQueue(
-  files: NamedDrawingFile[],
-  defaultRevision = DEFAULT_BATCH_REVISION
-): QueueBuildResult {
+export function buildDrawingQueue(files: NamedDrawingFile[]): QueueBuildResult {
   const queued: QueuedDrawingFile[] = [];
   const skipped: SkippedDrawingFile[] = [];
   for (const file of files) {
@@ -185,7 +198,7 @@ export function buildDrawingQueue(
       skipped.push({ path: file.path, reason: invalid });
       continue;
     }
-    const parsed = parseDrawingFileName(file.path, defaultRevision);
+    const parsed = parseDrawingFileName(file.path);
     queued.push({
       id: queueIdFor(file.path),
       path: file.path,
@@ -193,7 +206,7 @@ export function buildDrawingQueue(
       bytes: file.bytes,
       title: parsed.title,
       sheetNumber: parsed.sheetNumber ?? '',
-      revision: parsed.revision ?? defaultRevision,
+      revision: parsed.revision ?? '',
       revisionFromName: parsed.revisionFromName,
     });
   }
@@ -205,9 +218,4 @@ export function buildDrawingQueue(
     skipped,
     skippedNote: skippedFilesNote(queued.length, skipped.length),
   };
-}
-
-export function applyDefaultRevision(rows: QueuedDrawingFile[], defaultRevision: string): QueuedDrawingFile[] {
-  const fallback = defaultRevision.trim() || DEFAULT_BATCH_REVISION;
-  return rows.map((row) => (row.revisionFromName ? row : { ...row, revision: fallback }));
 }

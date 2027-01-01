@@ -2,14 +2,17 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { zipSync, strToU8 } from 'fflate';
 import {
-  applyDefaultRevision,
   buildDrawingQueue,
   nextRevision,
   parseDrawingFileName,
   shouldSkipDrawingPath,
   skippedFilesNote,
 } from './bulkDrawingParser.ts';
-import { batchHasBlockingIssues, matchQueuedDrawings } from './bulkDrawingMatch.ts';
+import {
+  batchHasBlockingIssues,
+  matchQueuedDrawings,
+  replaceIdForUpload,
+} from './bulkDrawingMatch.ts';
 import { collectDrawingQueue } from './bulkDrawingCollect.ts';
 import { hasPdfMagic } from './pdfMagic.ts';
 import { extractDrawingZip, zipPathIsUnsafe } from './bulkDrawingZip.ts';
@@ -17,6 +20,7 @@ import type { Drawing } from '../data/types.ts';
 
 const PDF = Uint8Array.from([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a, 0x25, 0x45, 0x4f, 0x46]);
 const NOT_PDF = Uint8Array.from([0x00, 0x01, 0x02, 0x03, 0x04]);
+const SCOPE = { folder: 'Set out plans', level: '' };
 
 function drawing(partial: Partial<Drawing> & Pick<Drawing, 'id' | 'title' | 'revision'>): Drawing {
   return {
@@ -31,7 +35,7 @@ function drawing(partial: Partial<Drawing> & Pick<Drawing, 'id' | 'title' | 'rev
     uploaded_by: null,
     created_at: '',
     updated_at: '',
-    folder: 'Other',
+    folder: 'Set out plans',
     level: null,
     ...partial,
   };
@@ -40,7 +44,7 @@ function drawing(partial: Partial<Drawing> & Pick<Drawing, 'id' | 'title' | 'rev
 test('filename parsing strips the extension, underscores, and extra spaces', () => {
   const parsed = parseDrawingFileName('Ground_Floor__GA.pdf');
   assert.equal(parsed.title, 'Ground Floor GA');
-  assert.equal(parsed.revision, 'A');
+  assert.equal(parsed.revision, null);
   assert.equal(parsed.revisionFromName, false);
 });
 
@@ -64,6 +68,34 @@ test('revision suffixes strip so Rev A and Rev B share a base title', () => {
   assert.equal(p02.title, 'Ceilings');
   assert.equal(p02.revision, 'P02');
   assert.equal(a.revisionFromName, true);
+});
+
+test('revision tokens anywhere in the name are stripped from the title', () => {
+  const middle = parseDrawingFileName('A-101 Rev D Level 2 Plan.pdf');
+  const start = parseDrawingFileName('Rev D Level 2 Plan.pdf');
+  const dotted = parseDrawingFileName('Level 2 Plan Rev. D.pdf');
+  const glued = parseDrawingFileName('Level 2 Plan RevD.pdf');
+  const spaced = parseDrawingFileName('Level  2   Plan  Rev.  D.pdf');
+  const r3 = parseDrawingFileName('Roof Plan R3.pdf');
+  const c2 = parseDrawingFileName('Ceilings C2.pdf');
+  const none = parseDrawingFileName('Roof Plan.pdf');
+  const sheetR = parseDrawingFileName('R-201 Ground Floor GA.pdf');
+  assert.equal(middle.sheetNumber, 'A-101');
+  assert.equal(middle.revision, 'D');
+  assert.equal(middle.title, 'Level 2 Plan');
+  assert.equal(start.revision, 'D');
+  assert.equal(start.title, 'Level 2 Plan');
+  assert.equal(dotted.revision, 'D');
+  assert.equal(glued.revision, 'D');
+  assert.equal(spaced.title, 'Level 2 Plan');
+  assert.equal(spaced.revision, 'D');
+  assert.equal(r3.revision, 'R3');
+  assert.equal(c2.revision, 'C2');
+  assert.equal(none.revision, null);
+  assert.equal(none.title, 'Roof Plan');
+  assert.equal(sheetR.sheetNumber, 'R-201');
+  assert.equal(sheetR.revision, null);
+  assert.equal(sheetR.title, 'Ground Floor GA');
 });
 
 test('a leading sheet number is kept apart from the title', () => {
@@ -95,24 +127,81 @@ test('PDF magic bytes are required before a file is queued', () => {
   assert.equal(built.skipped.length, 2);
 });
 
-test('auto-supersede matches a current drawing and bumps a repeated revision', () => {
+test('a missing revision stays blank and blocks the batch', () => {
+  const queued = buildDrawingQueue([{ path: 'Roof Plan.pdf', bytes: PDF }]).files;
+  assert.equal(queued[0]?.revision, '');
+  const matched = matchQueuedDrawings(queued, [], SCOPE);
+  assert.equal(matched[0]?.needsRevision, true);
+  assert.match(batchHasBlockingIssues(matched) ?? '', /revision/);
+  assert.equal(nextRevision('A'), 'B');
+  assert.equal(nextRevision('01'), '02');
+  assert.equal(nextRevision('R01'), 'R02');
+});
+
+test('auto-supersede matches a current drawing in the same folder and bumps a repeated revision', () => {
   const queued = buildDrawingQueue([{ path: 'Ground Floor GA Rev A.pdf', bytes: PDF }]).files;
-  const matched = matchQueuedDrawings(queued, [
-    drawing({ id: 'old', title: 'ground  floor ga', revision: 'A' }),
-  ]);
+  const matched = matchQueuedDrawings(
+    queued,
+    [drawing({ id: 'old', title: 'ground  floor ga', revision: 'A', folder: 'Set out plans' })],
+    SCOPE
+  );
   assert.equal(matched[0]?.replaceDrawingId, 'old');
   assert.equal(matched[0]?.replacesRevision, 'A');
   assert.equal(matched[0]?.revision, 'B');
   assert.equal(matched[0]?.sameRevision, true);
+  assert.equal(replaceIdForUpload(matched[0]!), 'old');
 });
 
 test('sheet number matches even when the stored title differs in case', () => {
   const queued = buildDrawingQueue([{ path: 'A-101 Ground Floor GA Rev C.pdf', bytes: PDF }]).files;
-  const matched = matchQueuedDrawings(queued, [
-    drawing({ id: 'sheet', title: 'GA Ground', sheet_number: 'a-101', revision: 'B' }),
-  ]);
+  const matched = matchQueuedDrawings(
+    queued,
+    [drawing({ id: 'sheet', title: 'GA Ground', sheet_number: 'a-101', revision: 'B', folder: 'Set out plans' })],
+    SCOPE
+  );
   assert.equal(matched[0]?.replaceDrawingId, 'sheet');
   assert.equal(matched[0]?.replacesRevision, 'B');
+});
+
+test('a sheet in another folder is not auto-superseded', () => {
+  const queued = buildDrawingQueue([{ path: 'A-101 Level 2 Plan Rev D.pdf', bytes: PDF }]).files;
+  const matched = matchQueuedDrawings(
+    queued,
+    [
+      drawing({
+        id: 'gf',
+        title: 'Ground Floor GA',
+        sheet_number: 'A-101',
+        revision: 'C',
+        folder: 'Ground floor',
+      }),
+    ],
+    SCOPE
+  );
+  assert.equal(matched[0]?.replaceDrawingId, null);
+  assert.equal(matched[0]?.crossFolder?.id, 'gf');
+  assert.equal(matched[0]?.crossFolder?.folder, 'Ground floor');
+  assert.equal(replaceIdForUpload(matched[0]!), null);
+});
+
+test('an explicit tap replaces the cross-folder sheet', () => {
+  const queued = buildDrawingQueue([{ path: 'A-101 Ground Floor GA Rev D.pdf', bytes: PDF }]).files;
+  const current = [
+    drawing({
+      id: 'gf',
+      title: 'Ground Floor GA',
+      sheet_number: 'A-101',
+      revision: 'C',
+      folder: 'Ground floor',
+    }),
+  ];
+  const declined = matchQueuedDrawings(queued, current, SCOPE);
+  assert.equal(replaceIdForUpload(declined[0]!), null);
+  assert.equal(declined[0]?.identityClash, true);
+  const accepted = matchQueuedDrawings(queued, current, SCOPE, { [queued[0]!.id]: true });
+  assert.equal(accepted[0]?.crossFolderConfirmed, true);
+  assert.equal(replaceIdForUpload(accepted[0]!), 'gf');
+  assert.equal(accepted[0]?.identityClash, false);
 });
 
 test('duplicate base titles in one batch are flagged and block upload', () => {
@@ -120,23 +209,14 @@ test('duplicate base titles in one batch are flagged and block upload', () => {
     { path: 'Ground Floor GA Rev A.pdf', bytes: PDF },
     { path: 'Ground Floor GA Rev B.pdf', bytes: PDF },
   ]).files;
-  const matched = matchQueuedDrawings(queued, []);
+  const matched = matchQueuedDrawings(queued, [], SCOPE);
   assert.equal(matched.every((row) => row.duplicateInBatch), true);
   assert.match(batchHasBlockingIssues(matched) ?? '', /same title/);
 });
 
-test('the default revision fills names that have no revision token', () => {
-  const queued = buildDrawingQueue([{ path: 'Roof Plan.pdf', bytes: PDF }], 'A').files;
-  const next = applyDefaultRevision(queued, 'C');
-  assert.equal(next[0]?.revision, 'C');
-  assert.equal(nextRevision('A'), 'B');
-  assert.equal(nextRevision('01'), '02');
-  assert.equal(nextRevision('R01'), 'R02');
-});
-
 test('a batch refuses more than 100 PDFs', () => {
   const files = Array.from({ length: 101 }, (_, index) => ({
-    path: `Sheet ${index + 1}.pdf`,
+    path: `Sheet ${index + 1} Rev A.pdf`,
     bytes: PDF,
   }));
   assert.throws(() => buildDrawingQueue(files), /100 PDFs/);
@@ -202,4 +282,12 @@ test('ZIP uncompressed total over 200 MB is rejected', () => {
   );
   const bomb = patchUncompressedSizes(packed, 52_428_800);
   assert.throws(() => extractDrawingZip(bomb), /200 MB/);
+});
+
+test('an under-declared stored ZIP entry is capped on actual extracted bytes', () => {
+  const oversized = new Uint8Array(52_428_801);
+  oversized.set(PDF);
+  const packed = zipSync({ 'lie.pdf': oversized }, { level: 0 });
+  const lying = patchUncompressedSizes(packed, 120);
+  assert.throws(() => extractDrawingZip(lying), /50 MB/);
 });

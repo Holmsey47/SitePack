@@ -339,6 +339,21 @@ export default function SitePackScreen() {
           </Card>
         ))
       )}
+      {drawings.filter((drawing) => drawing.is_current).length > 0 ? (
+        <View style={{ gap: 8 }}>
+          <SectionLabel>Drawings</SectionLabel>
+          {drawings
+            .filter((drawing) => drawing.is_current)
+            .map((drawing) => (
+              <Card key={drawing.id} onPress={() => router.push(`/sites/${siteId}/drawing/${drawing.id}`)}>
+                <Text style={textStyle.bodyStrong}>{drawing.title}</Text>
+                <Muted>
+                  {[drawing.sheet_number, `Rev ${drawing.revision}`].filter(Boolean).join(' · ')}
+                </Muted>
+              </Card>
+            ))}
+        </View>
+      ) : null}
       {phoneRows.length > 0 ? (
         <View style={{ gap: 8 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
