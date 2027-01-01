@@ -6,6 +6,7 @@ import { deleteSnagIndexedDb, removeSnagQueueKeys } from '@/lib/snagQueue';
 
 import type { SnagList } from '@/data/snags';
 import type { Drawing, HomeSite, ManifestItem } from '@/data/types';
+import { drawingCacheRequest, legacyDrawingCacheKeys } from '@/lib/drawingCache';
 import { drawingIdsToDelete, siteIdsFromPackKeys } from '@/lib/offlinePack';
 import { clearVariationQueue } from '@/lib/variationQueue';
 import {
@@ -272,9 +273,14 @@ async function removeDrawingFiles(
   if (Platform.OS === 'web') {
     try {
       const cache = await caches.open('sitepack-drawings');
+      const meta = readPackMeta(siteId);
       for (const id of dropIds) {
         if (!allowed()) return;
-        await cache.delete(id);
+        const revision = meta?.items.find((item) => item.drawingId === id)?.revision ?? '';
+        await cache.delete(drawingCacheRequest(id, revision));
+        for (const key of legacyDrawingCacheKeys(id)) {
+          await cache.delete(key);
+        }
       }
     } catch {
       // The meta write still drops the superseded rows.
@@ -380,14 +386,17 @@ export async function downloadCurrentPack(
         const response = await fetch(item.signed_url);
         if (!response.ok) throw new Error('Download failed — retry. Current pointer was not changed.');
         if (!allowed()) return;
-        await cache.put(item.drawing_id, response);
+        await cache.put(drawingCacheRequest(item.drawing_id, item.revision), response);
         done += 1;
         onProgress?.(done, items.length);
         saved.items.push(packItemFromManifest(siteId, item));
       },
       discard: async (item) => {
         try {
-          await cache.delete(item.drawing_id);
+          await cache.delete(drawingCacheRequest(item.drawing_id, item.revision));
+          for (const key of legacyDrawingCacheKeys(item.drawing_id)) {
+            await cache.delete(key);
+          }
         } catch {
           // The wipe already removed the cache.
         }
@@ -450,7 +459,18 @@ export async function localDrawingUri(siteId: string, drawingId: string): Promis
   if (Platform.OS === 'web') {
     try {
       const cache = await caches.open('sitepack-drawings');
-      const cached = await cache.match(drawingId);
+      const revision = hit?.revision ?? '';
+      let cached = await cache.match(drawingCacheRequest(drawingId, revision), {
+        ignoreSearch: true,
+        ignoreVary: true,
+      });
+      if (!cached) {
+        try {
+          cached = await cache.match(drawingId, { ignoreSearch: true, ignoreVary: true });
+        } catch {
+          cached = undefined;
+        }
+      }
       if (!cached) return null;
       const blob = await cached.blob();
       return URL.createObjectURL(blob);

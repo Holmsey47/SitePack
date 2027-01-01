@@ -77,6 +77,15 @@ export default function DrawingViewerScreen() {
       setError('');
       const meta = readPackMeta(siteId);
       const cached = meta?.items.find((item) => item.drawingId === drawingId) ?? null;
+      const online = await deviceIsOnline();
+      const localFirst = await localDrawingUri(siteId, drawingId);
+      if (cancelled) return;
+      if (!online && localFirst && cached) {
+        setCachedItem(cached);
+        setUri(localFirst);
+        setError('');
+        return;
+      }
       try {
         const row = await repo.getDrawing(drawingId);
         if (cancelled) return;
@@ -85,7 +94,7 @@ export default function DrawingViewerScreen() {
           setError('Drawing not found.');
           return;
         }
-        const local = await localDrawingUri(siteId, drawingId);
+        const local = localFirst ?? (await localDrawingUri(siteId, drawingId));
         if (cancelled) return;
         const cachedRevision = cached?.revision;
         if (local && cachedRevision === row.revision) {
@@ -94,7 +103,7 @@ export default function DrawingViewerScreen() {
         }
         setUri(await repo.getDrawingOpenUrl(row));
       } catch (err: unknown) {
-        const local = await localDrawingUri(siteId, drawingId);
+        const local = localFirst ?? (await localDrawingUri(siteId, drawingId));
         if (cancelled) return;
         if (local && cached) {
           setCachedItem(cached);
