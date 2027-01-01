@@ -35,7 +35,7 @@ export default function StartCompanyScreen() {
 
   if (sent) {
     return (
-      <Screen>
+      <Screen narrow>
         <LogoSlot size={logo.welcome} />
         <Title>{CHECK_YOUR_EMAIL}</Title>
         <Muted>Open the invite and set your password.</Muted>
@@ -45,7 +45,7 @@ export default function StartCompanyScreen() {
   }
 
   return (
-    <Screen>
+    <Screen narrow>
       <View style={{ gap: space.md }}>
         <LogoSlot size={logo.welcome} />
         <Title>Start my company</Title>

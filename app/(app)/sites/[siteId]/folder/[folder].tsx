@@ -2,13 +2,15 @@ import { Button, Card, EmptyState, FilterOnClear, LevelMenu, Muted, NewRevBadge,
 import { useAuth } from '@/context/AuthContext';
 import { sheetLabel, type SiteSeenSummary, type UnseenDrawing } from '@/data/drawingSeen';
 import { displayFolder, displayLevel, drawingsInFolder, levelFilterLabels } from '@/data/folders';
-import { repo } from '@/data/index';
 import { canManageSite } from '@/data/repo';
 import type { Drawing } from '@/data/types';
 import { confirmQueued, type QueuedSeen, type SeenNotice } from '@/lib/drawingSeenQueue';
 import { loadSiteSeenSummary, openReplacedNotice, refreshDrawingSeen } from '@/lib/drawingSeenSync';
 import { formatDate } from '@/lib/format';
 import { friendlyNetworkMessage } from '@/lib/offlineCopy';
+import { readPackMeta } from '@/lib/offline';
+import { phoneSheetRows } from '@/lib/offlinePack';
+import { loadSiteDrawings } from '@/lib/siteDrawings';
 import { textStyle, theme } from '@/lib/theme';
 import { Text } from '@/src/theme/text';
 import { useRefetchOnReconnect } from '@/hooks/useRefetchOnReconnect';
@@ -69,17 +71,17 @@ export default function FolderScreen() {
   const load = useCallback(async () => {
     if (!siteId) return;
     try {
-      const rows = await repo.listDrawings(siteId);
-      setDrawings(rows);
+      const listed = await loadSiteDrawings(siteId);
+      setDrawings(listed.drawings);
       setLoaded(true);
-      setError('');
+      setError(listed.fromPhone && listed.drawings.length === 0 ? 'Could not load folder' : '');
       const seen = await refreshDrawingSeen(manage, person?.auth_user_id).catch(() => null);
       if (seen) {
         setUnseen(seen.unseen.filter((row) => row.site_id === siteId));
         setQueuedSeen(seen.queued.filter((row) => row.siteId === siteId));
         setSeenNotices(seen.notices.filter((row) => row.siteId === siteId));
       }
-      setSeenSummary(manage ? await loadSiteSeenSummary(siteId) : null);
+      setSeenSummary(manage ? await loadSiteSeenSummary(siteId).catch(() => null) : null);
     } finally {
       setSeenReady(true);
     }
@@ -112,6 +114,18 @@ export default function FolderScreen() {
     ? superseded.filter((drawing) => displayLevel(drawing.level) === activeLevel)
     : superseded;
   const archiveOnly = current.length === 0 && superseded.length > 0;
+  const phoneMeta = siteId ? readPackMeta(siteId) : null;
+  const phoneRows = phoneMeta
+    ? phoneSheetRows(
+        phoneMeta.items,
+        drawings.length > 0
+          ? drawings
+              .filter((drawing) => drawing.is_current)
+              .map((drawing) => ({ drawingId: drawing.id, revision: drawing.revision, title: drawing.title }))
+          : null,
+      )
+    : [];
+  const changedById = new Map(phoneRows.filter((row) => row.changedLabel).map((row) => [row.drawingId, row.changedLabel]));
 
   if (!loaded && !error) {
     return (
@@ -190,6 +204,9 @@ export default function FolderScreen() {
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12, alignItems: 'center' }}>
                       <View style={{ flex: 1, gap: 8 }}>
                         <Text style={{ ...textStyle.bodyStrong }}>{drawing.title}</Text>
+                        {changedById.get(drawing.id) ? (
+                          <Text style={textStyle.bodyStrong}>{changedById.get(drawing.id)}</Text>
+                        ) : null}
                         {drawing.sheet_number ? <Muted>{drawing.sheet_number}</Muted> : null}
                         <LevelLine level={drawing.level} />
                         <Muted>{formatDate(drawing.dated)}</Muted>

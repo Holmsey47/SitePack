@@ -22,6 +22,7 @@ export default function AppLayout() {
         options={{ title: 'Sites', headerShown: false, headerBackVisible: false, headerLeft: () => null }}
       />
       <Stack.Screen name="sites/[siteId]/index" options={{ title: 'Site' }} />
+      <Stack.Screen name="sites/[siteId]/drawings" options={{ title: 'Drawings' }} />
       <Stack.Screen name="sites/[siteId]/people" options={{ title: 'People' }} />
       <Stack.Screen name="sites/[siteId]/documents/index" options={{ title: 'Induction & RAMS' }} />
       <Stack.Screen name="sites/[siteId]/documents/new" options={{ title: 'Upload document' }} />

@@ -5,7 +5,7 @@ import { removeDrawingSeenKeys } from '@/lib/drawingSeenQueue';
 import { deleteSnagIndexedDb, removeSnagQueueKeys } from '@/lib/snagQueue';
 
 import type { SnagList } from '@/data/snags';
-import type { HomeSite, ManifestItem } from '@/data/types';
+import type { Drawing, HomeSite, ManifestItem } from '@/data/types';
 import { drawingIdsToDelete, siteIdsFromPackKeys } from '@/lib/offlinePack';
 import { clearVariationQueue } from '@/lib/variationQueue';
 import {
@@ -26,6 +26,8 @@ const OWNER_KEY = 'sitepack.offline.owner';
 const PACK_KEY = (siteId: string) => `sitepack.offline.pack.${siteId}`;
 const SNAG_LIST_PREFIX = 'sitepack.offline.snags.';
 const snagListKey = (siteId: string) => `${SNAG_LIST_PREFIX}${siteId}`;
+const DRAWING_LIST_PREFIX = 'sitepack.offline.drawings.';
+const drawingListKey = (siteId: string) => `${DRAWING_LIST_PREFIX}${siteId}`;
 const OWNER_FILE = 'owner.json';
 
 export type OfflinePackMeta = {
@@ -39,6 +41,9 @@ export type OfflinePackMeta = {
     fileSizeBytes: number | null;
     /** Display only. Copied from the manifest. */
     level: string | null;
+    sheetNumber?: string | null;
+    folder?: string;
+    dated?: string | null;
   }>;
 };
 
@@ -109,6 +114,7 @@ function clearLocalMetadata() {
           key === OWNER_KEY ||
           key.startsWith('sitepack.offline.pack.') ||
           key.startsWith(SNAG_LIST_PREFIX) ||
+          key.startsWith(DRAWING_LIST_PREFIX) ||
           key.startsWith('sitepack.variation.')
         ) {
           keys.push(key);
@@ -213,6 +219,19 @@ export function readCachedSnagList(siteId: string): SnagList | null {
   return read.value;
 }
 
+/** Last drawing list this phone loaded for the site. Used when there is no signal. */
+export function cacheSiteDrawings(siteId: string, drawings: Drawing[]) {
+  if (!siteId || !canReadCache()) return;
+  writeJson(drawingListKey(siteId), drawings);
+}
+
+export function readCachedSiteDrawings(siteId: string): Drawing[] | null {
+  if (!siteId || (wipeRunning && !cacheReadable(session))) return null;
+  const read = readOwned(session, () => readJson<Drawing[]>(drawingListKey(siteId)), null);
+  if (read.wipe) void wipeStoredBytes(session.generation);
+  return read.value;
+}
+
 export function readCachedSites(): HomeSite[] {
   if (wipeRunning && !cacheReadable(session)) return [];
   const read = readOwned(session, () => readJson<HomeSite[]>(SITES_KEY) ?? [], [] as HomeSite[]);
@@ -289,6 +308,7 @@ export async function deleteSiteCache(siteId: string): Promise<void> {
   const ids = readPackMeta(siteId)?.items.map((item) => item.drawingId) ?? [];
   try {
     globalThis.localStorage?.removeItem(PACK_KEY(siteId));
+    globalThis.localStorage?.removeItem(drawingListKey(siteId));
   } catch {
     // The files still go.
   }
@@ -363,13 +383,7 @@ export async function downloadCurrentPack(
         await cache.put(item.drawing_id, response);
         done += 1;
         onProgress?.(done, items.length);
-        saved.items.push({
-          drawingId: item.drawing_id,
-          revision: item.revision,
-          title: item.title,
-          fileSizeBytes: item.file_size_bytes,
-          level: item.level ?? null,
-        });
+        saved.items.push(packItemFromManifest(siteId, item));
       },
       discard: async (item) => {
         try {
@@ -398,14 +412,7 @@ export async function downloadCurrentPack(
       if (!allowed()) return;
       done += 1;
       onProgress?.(done, items.length);
-      saved.items.push({
-        drawingId: item.drawing_id,
-        revision: item.revision,
-        title: item.title,
-        localUri: downloaded.uri,
-        fileSizeBytes: item.file_size_bytes,
-        level: item.level ?? null,
-      });
+      saved.items.push({ ...packItemFromManifest(siteId, item), localUri: downloaded.uri });
     },
     discard: async (item) => {
       try {
@@ -420,6 +427,20 @@ export async function downloadCurrentPack(
   });
   if (outcome === 'cancelled') throw new Error('Download stopped.');
   return saved;
+}
+
+function packItemFromManifest(siteId: string, item: ManifestItem): OfflinePackMeta['items'][number] {
+  const cached = readCachedSiteDrawings(siteId)?.find((row) => row.id === item.drawing_id);
+  return {
+    drawingId: item.drawing_id,
+    revision: item.revision,
+    title: item.title,
+    fileSizeBytes: item.file_size_bytes,
+    level: item.level ?? cached?.level ?? null,
+    sheetNumber: item.sheet_number ?? cached?.sheet_number ?? null,
+    folder: cached?.folder,
+    dated: item.dated ?? cached?.dated ?? null,
+  };
 }
 
 export async function localDrawingUri(siteId: string, drawingId: string): Promise<string | null> {

@@ -102,7 +102,7 @@ test('back during a pack download says the download carries on, and does not bea
   );
   assert.equal(DOWNLOAD_CARRIES_ON, 'Download carries on');
   assert.equal(PRESS_BACK_AGAIN, 'Press back again to exit');
-  const pack = fs.readFileSync('app/(app)/sites/[siteId]/index.tsx', 'utf8');
+  const pack = fs.readFileSync('app/(app)/sites/[siteId]/drawings.tsx', 'utf8');
   assert.match(pack, /showBackToast\(DOWNLOAD_CARRIES_ON\)/);
 });
 

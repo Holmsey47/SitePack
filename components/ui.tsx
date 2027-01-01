@@ -25,6 +25,7 @@ export function Screen({
   footer,
   contentPaddingBottom,
   scrollRef,
+  narrow,
 }: {
   children: ReactNode;
   scroll?: boolean;
@@ -32,18 +33,25 @@ export function Screen({
   /** Extra space at the end of a scrolling page, so a footer bar does not cover the last row. */
   contentPaddingBottom?: number;
   scrollRef?: Ref<ScrollView>;
+  /** Signed-out pages: keep the form about 480px wide on a wide screen. */
+  narrow?: boolean;
 }) {
   const edges = footer ? (['top'] as const) : (['top', 'bottom'] as const);
+  const inner = narrow ? <View style={styles.narrow}>{children}</View> : children;
   const body = scroll ? (
     <ScrollView
       ref={scrollRef}
       style={footer ? { flex: 1 } : undefined}
-      contentContainerStyle={[styles.scroll, contentPaddingBottom != null ? { paddingBottom: contentPaddingBottom } : null]}
+      contentContainerStyle={[
+        styles.scroll,
+        narrow ? styles.narrowScroll : null,
+        contentPaddingBottom != null ? { paddingBottom: contentPaddingBottom } : null,
+      ]}
       keyboardShouldPersistTaps="handled">
-      {children}
+      {inner}
     </ScrollView>
   ) : (
-    children
+    inner
   );
   return (
     <SafeAreaView style={styles.safe} edges={edges}>
@@ -124,6 +132,47 @@ export function Button({
         </Text>
       )}
     </Pressable>
+  );
+}
+
+export function SearchField({
+  value,
+  onChangeText,
+  placeholder,
+}: {
+  value: string;
+  onChangeText: (text: string) => void;
+  placeholder: string;
+}) {
+  return (
+    <View style={{ width: '100%', justifyContent: 'center' }}>
+      <TextInput
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor={theme.muted}
+        autoCapitalize="none"
+        autoCorrect={false}
+        accessibilityLabel={placeholder}
+        style={[styles.input, { width: '100%', minHeight: hit.secondary, paddingRight: 48 }]}
+      />
+      {value.length > 0 ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Clear search"
+          onPress={() => onChangeText('')}
+          style={{
+            position: 'absolute',
+            right: 0,
+            width: hit.min,
+            height: hit.min,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}>
+          <Text style={textStyle.bodyStrong}>×</Text>
+        </Pressable>
+      ) : null}
+    </View>
   );
 }
 
@@ -572,6 +621,8 @@ export function HeaderActions(props: PressableProps & { label: string }) {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.bg },
   scroll: { padding: space.lg, gap: space.md, paddingBottom: space.xxl + space.sm },
+  narrowScroll: { alignItems: 'center' },
+  narrow: { width: '100%', maxWidth: 480, gap: space.md },
   title: textStyle.display,
   subtitle: { ...textStyle.body, color: theme.muted },
   muted: textStyle.meta,

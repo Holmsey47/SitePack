@@ -1,4 +1,5 @@
 import { formatUkDayMonth } from '@/lib/format';
+import type { Drawing } from '@/data/types';
 
 export type PackRevision = {
   drawingId: string;
@@ -177,4 +178,37 @@ export function drawingCopyIsStale(
   const updated = Date.parse(updatedAt);
   const downloaded = Date.parse(meta.downloadedAt);
   return Number.isFinite(updated) && Number.isFinite(downloaded) && updated > downloaded;
+}
+
+export type PhonePackItem = {
+  drawingId: string;
+  revision: string;
+  title: string;
+  fileSizeBytes: number | null;
+  level: string | null;
+  sheetNumber?: string | null;
+  folder?: string;
+  dated?: string | null;
+};
+
+/** Current sheets rebuilt from the downloaded pack when the live list cannot load. */
+export function drawingsFromPackItems(siteId: string, items: readonly PhonePackItem[]): Drawing[] {
+  return items.map((item) => ({
+    id: item.drawingId,
+    site_id: siteId,
+    title: item.title,
+    sheet_number: item.sheetNumber ?? null,
+    revision: item.revision,
+    dated: item.dated ?? null,
+    is_current: true,
+    supersedes_id: null,
+    storage_path: '',
+    file_size_bytes: item.fileSizeBytes,
+    content_type: 'application/pdf',
+    uploaded_by: null,
+    created_at: '',
+    updated_at: '',
+    folder: item.folder?.trim() ? item.folder : 'Other',
+    level: item.level,
+  }));
 }

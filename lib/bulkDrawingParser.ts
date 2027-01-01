@@ -76,7 +76,9 @@ function collapseName(stem: string): string {
   return stem.replace(/_/g, ' ').replace(/\.+/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
-const SHEET_HEAD = /^([A-Za-z]{1,3}-?\d{1,4}[A-Za-z]?)\s+(.+)$/;
+const SHEET_TOKEN = '[A-Za-z]{1,3}-?\\d{1,4}[A-Za-z]?';
+const SHEET_HEAD = new RegExp(`^(${SHEET_TOKEN})\\s+(.+)$`);
+const SHEET_TAIL = new RegExp(`^(.+?)\\s+(${SHEET_TOKEN})$`);
 
 /**
  * Revision tokens anywhere in the name: Rev X, Rev. X, RevX, (Rev B), or a
@@ -116,6 +118,13 @@ export function parseDrawingFileName(fileName: string): ParsedDrawingName {
     if (again) {
       sheetNumber = again[1] ?? null;
       stem = collapseName(again[2] ?? stem);
+    }
+  }
+  if (!sheetNumber) {
+    const tail = SHEET_TAIL.exec(stem);
+    if (tail?.[1] && tail[2]) {
+      sheetNumber = tail[2];
+      stem = collapseName(tail[1]);
     }
   }
   const title = stem || collapseName(base) || 'Drawing';

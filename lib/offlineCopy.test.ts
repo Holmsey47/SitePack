@@ -43,6 +43,8 @@ test('snags offline shows a cached list and does not offer an empty share', () =
   const offline = fs.readFileSync('lib/offline.ts', 'utf8');
   assert.match(offline, /sitepack\.offline\.snags\./);
   assert.match(offline, /function clearLocalMetadata\(\) \{[\s\S]*SNAG_LIST_PREFIX/);
+  assert.match(offline, /sitepack\.offline\.drawings\./);
+  assert.match(offline, /DRAWING_LIST_PREFIX/);
 });
 
 test('the header back control is a bundled glyph, not a network image', () => {

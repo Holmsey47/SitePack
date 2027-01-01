@@ -6,7 +6,7 @@ import { View } from 'react-native';
 export default function WelcomeScreen() {
   const router = useRouter();
   return (
-    <Screen>
+    <Screen narrow>
       <View style={{ gap: space.md, paddingTop: space.xl, alignItems: 'flex-start' }}>
         <LogoSlot size={logo.welcome} />
         <Title>Welcome</Title>

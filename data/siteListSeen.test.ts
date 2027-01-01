@@ -136,15 +136,12 @@ test('a missing seen table is the signal to hide the badge', () => {
   assert.equal(isMissingSeenTable(null), false);
 });
 
-test('site page is drawings, a People button, and a three-item bar', () => {
+test('job home is tiles, a People button, and no bottom bar', () => {
   const site = fs.readFileSync('app/(app)/sites/[siteId]/index.tsx', 'utf8');
-  const bar = fs.readFileSync('components/site-bar.tsx', 'utf8');
   const people = fs.readFileSync('app/(app)/sites/[siteId]/people.tsx', 'utf8');
   const migration = fs.readFileSync('supabase/migrations/20261024080000_site_list_seen.sql', 'utf8');
 
-  assert.match(site, /<SiteBar /);
-  assert.match(site, /siteName=\{site\.name\}/);
-  assert.match(site, /contentPaddingBottom=\{DRAWINGS_LIST_BOTTOM_PAD\}/);
+  assert.equal(site.includes('<SiteBar'), false);
   assert.match(site, /headerBackVisible: false/);
   assert.match(site, /<SitesBackButton \/>/);
   assert.match(site, /<PeoplePill /);
@@ -157,18 +154,7 @@ test('site page is drawings, a People button, and a three-item bar', () => {
   assert.equal(site.includes('label="Variations"'), false);
   assert.equal(site.includes('Request a drawing'), false);
   assert.equal(site.includes('label="Request drawing"'), false);
-
-  assert.match(bar, /SITE_BAR\.map/);
-  assert.match(bar, /useSafeAreaInsets/);
-  assert.match(bar, /minHeight: SITE_BAR_MIN_HEIGHT/);
-  assert.match(bar, /paddingBottom: Math\.max\(insets\.bottom, 8\)/);
-  assert.match(bar, /On this site/);
-  assert.match(bar, /name=\{item\.icon\}/);
-  assert.match(bar, /color: theme\.text/);
-  assert.match(bar, /SITE_BAR_BADGE_SIZE/);
-  assert.match(bar, /fontSize: SITE_BAR_BADGE_FONT/);
-  assert.equal(bar.includes('Drawings'), false);
-  assert.equal(bar.includes('color: theme.muted, fontWeight: \'800\' }>{item.label}'), false);
+  assert.match(site, /JobTiles/);
   const header = fs.readFileSync('components/site-header.tsx', 'utf8');
   assert.match(header, /← Sites/);
   assert.match(header, /dismissTo\('\/sites'\)/);
@@ -185,10 +171,9 @@ test('site page is drawings, a People button, and a three-item bar', () => {
   assert.match(sitesScreen, /headerBackVisible: false/);
   assert.match(sitesScreen, /headerLeft: \(\) => null/);
 
-  assert.match(site, /onOpen=\{openList\}/);
   assert.match(site, /pendingSiteListSaves/);
   assert.match(site, /badgeReadIsCurrent/);
-  assert.match(site, /\[kind\]: 0/);
+  assert.match(site, /\[tile\.id\]: 0/);
 
   const sync = fs.readFileSync('lib/siteListSeenSync.ts', 'utf8');
   assert.equal(sync.includes('toISOString'), false);

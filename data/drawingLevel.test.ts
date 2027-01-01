@@ -75,7 +75,8 @@ test('fixture seed shows the level filter only when a folder has two current lev
   assert.equal(levelFilterLabels(ground), null);
 
   const warehouse = await fixtureRepo.listDrawings(IDS.warehouse);
-  assert.equal(levelFilterLabels(warehouse), null);
+  assert.equal(levelFilterLabels(warehouse.filter((row) => row.folder === 'Other')), null);
+  assert.equal(warehouse.filter((row) => row.is_current).length >= 400, true);
 
   const manifest = await fixtureRepo.sitePackManifest(IDS.oak);
   assert.equal(manifest.some((item) => item.drawing_id === IDS.gfRevB), false);
