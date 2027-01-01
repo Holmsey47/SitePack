@@ -140,7 +140,7 @@ export function matchQueuedDrawings(
   rows: QueuedDrawingFile[],
   current: Drawing[],
   scope: MatchScope,
-  confirmed: Record<string, boolean> = {}
+  confirmed: Record<string, string> = {}
 ): MatchedDrawingRow[] {
   const duplicates = duplicateBatchKeys(rows);
   return rows.map((row) => {
@@ -153,7 +153,7 @@ export function matchQueuedDrawings(
       revision = nextRevision(target.revision);
     }
     const cross = matched.crossFolder;
-    const crossFolderConfirmed = Boolean(cross && confirmed[row.id]);
+    const crossFolderConfirmed = Boolean(cross && confirmed[row.id] === cross.id);
     const replaceDrawingId = target?.id ?? (crossFolderConfirmed && cross ? cross.id : null);
     return {
       ...row,

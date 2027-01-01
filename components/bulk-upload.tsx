@@ -94,7 +94,7 @@ export function BulkUploadPanel({
   const [levelNote, setLevelNote] = useState('');
   const [dated, setDated] = useState(new Date().toISOString().slice(0, 10));
   const [rows, setRows] = useState<ReviewRow[]>([]);
-  const [confirmed, setConfirmed] = useState<Record<string, boolean>>({});
+  const [confirmed, setConfirmed] = useState<Record<string, string>>({});
   const [skippedNote, setSkippedNote] = useState('');
   const [error, setError] = useState('');
   const [progress, setProgress] = useState('');
@@ -151,7 +151,10 @@ export function BulkUploadPanel({
 
   function confirmCrossFolder(id: string, value: boolean) {
     setConfirmed((current) => {
-      const next = { ...current, [id]: value };
+      const next = { ...current };
+      const targetId = rows.find((row) => row.id === id)?.crossFolder?.id;
+      if (value && targetId) next[id] = targetId;
+      else delete next[id];
       setRows((rowsNow) => rematch(rowsNow, currentDrawings, next));
       return next;
     });

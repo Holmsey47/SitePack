@@ -227,10 +227,44 @@ test('an explicit tap replaces the cross-folder sheet', () => {
   const declined = matchQueuedDrawings(queued, current, SCOPE);
   assert.equal(replaceIdForUpload(declined[0]!), null);
   assert.equal(declined[0]?.identityClash, true);
-  const accepted = matchQueuedDrawings(queued, current, SCOPE, { [queued[0]!.id]: true });
+  const accepted = matchQueuedDrawings(queued, current, SCOPE, { [queued[0]!.id]: 'gf' });
   assert.equal(accepted[0]?.crossFolderConfirmed, true);
   assert.equal(replaceIdForUpload(accepted[0]!), 'gf');
   assert.equal(accepted[0]?.identityClash, false);
+});
+
+test('editing a confirmed row onto a different sheet drops the old confirmation', () => {
+  const queued = buildDrawingQueue([{ path: 'A-101 Ground Floor GA Rev D.pdf', bytes: PDF }]).files;
+  const current = [
+    drawing({
+      id: 'gf',
+      title: 'Ground Floor GA',
+      sheet_number: 'A-101',
+      revision: 'C',
+      folder: 'Ground floor',
+    }),
+    drawing({
+      id: 'ff',
+      title: 'First Floor GA',
+      sheet_number: 'A-102',
+      revision: 'B',
+      folder: 'First floor',
+    }),
+  ];
+  const confirmed = { [queued[0]!.id]: 'gf' };
+  const accepted = matchQueuedDrawings(queued, current, SCOPE, confirmed);
+  assert.equal(replaceIdForUpload(accepted[0]!), 'gf');
+
+  const edited = matchQueuedDrawings(
+    [{ ...queued[0]!, title: 'First Floor GA', sheetNumber: 'A-102' }],
+    current,
+    SCOPE,
+    confirmed
+  );
+  assert.equal(edited[0]?.crossFolder?.id, 'ff');
+  assert.equal(edited[0]?.crossFolderConfirmed, false);
+  assert.equal(replaceIdForUpload(edited[0]!), null);
+  assert.equal(showCrossFolderPrompt({ ...edited[0]!, status: 'ready' }), true);
 });
 
 test('duplicate base titles in one batch are flagged and block upload', () => {
