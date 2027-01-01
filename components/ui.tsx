@@ -108,10 +108,10 @@ export function Button({
       style={({ pressed }) => [
         styles.btn,
         variant === 'primary' && styles.btnPrimary,
-        minHeight != null && { minHeight: Math.max(minHeight, variant === 'primary' ? hit.primary : hit.secondary) },
         variant === 'secondary' && styles.btnSecondary,
         variant === 'ghost' && styles.btnGhost,
         variant === 'danger' && styles.btnDanger,
+        minHeight != null && { minHeight: Math.max(minHeight, variant === 'primary' ? hit.primary : hit.secondary) },
         quiet && styles.btnQuiet,
         pressed && !disabled && styles.btnPressed,
       ]}>

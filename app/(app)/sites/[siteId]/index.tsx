@@ -1,4 +1,5 @@
 import { JobTiles } from '@/components/job-tiles';
+import { LatestDrawings } from '@/components/latest-drawings';
 import { PeoplePill, SitesBackButton } from '@/components/site-header';
 import { Button, Card, EmptyState, Muted, OverflowMenu, RevBadge, Screen, SearchField } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
@@ -138,7 +139,7 @@ export default function JobHomeScreen() {
   const tiles = visibleJobTiles(person?.role);
   const currentCount = drawings.filter((drawing) => drawing.is_current).length;
   const searching = query.trim().length > 0;
-  const recent = recentCurrentDrawings(drawings);
+  const latest = recentCurrentDrawings(drawings);
   const results = searching
     ? searchCurrentDrawings(drawings, query, (drawing) => mergedFolderName(drawings, drawing.folder))
     : null;
@@ -179,20 +180,11 @@ export default function JobHomeScreen() {
           {site.name}
         </Text>
         <SearchField value={query} onChangeText={setQuery} placeholder="Search drawings" />
-        {!searching && recent.length > 0 ? (
-          <View style={{ gap: space.sm }}>
-            <Text style={textStyle.label}>Recent drawings</Text>
-            {recent.map((drawing) => (
-              <Card
-                key={drawing.id}
-                onPress={() => router.push(`/sites/${siteId}/drawing/${drawing.id}`)}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 48 }}>
-                  <Text style={[textStyle.bodyStrong, { flex: 1 }]}>{drawing.title}</Text>
-                  {drawing.revision ? <RevBadge revision={drawing.revision} current /> : null}
-                </View>
-              </Card>
-            ))}
-          </View>
+        {!searching && latest.length > 0 ? (
+          <LatestDrawings
+            drawings={latest}
+            onOpen={(drawing) => router.push(`/sites/${siteId}/drawing/${drawing.id}`)}
+          />
         ) : null}
         {searching && results ? (
           <View style={{ gap: space.sm }}>
@@ -206,7 +198,9 @@ export default function JobHomeScreen() {
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
                     <View style={{ flex: 1, gap: space.xs }}>
                       <Text style={textStyle.bodyStrong}>{hit.drawing.title}</Text>
-                      {hit.line ? <Muted>{hit.line}</Muted> : null}
+                      {hit.line ? (
+                        <Text style={[textStyle.meta, { flexShrink: 1 }]}>{hit.line}</Text>
+                      ) : null}
                     </View>
                     {hit.drawing.revision ? <RevBadge revision={hit.drawing.revision} current /> : null}
                   </View>

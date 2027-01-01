@@ -129,7 +129,7 @@ test('search never returns a superseded sheet and caps at 50', () => {
   );
 });
 
-test('recent drawings are the newest current sheets, capped at 4', () => {
+test('latest drawings are the newest current sheets, capped at 3', () => {
   const rows = [
     drawing({ id: 'old', title: 'Old', revision: 'A', is_current: false, updated_at: '2026-12-01T00:00:00.000Z' }),
     drawing({ id: 'a', title: 'A', revision: 'A', updated_at: '2026-10-01T00:00:00.000Z' }),
@@ -141,9 +141,9 @@ test('recent drawings are the newest current sheets, capped at 4', () => {
   const recent = recentCurrentDrawings(rows);
   assert.deepEqual(
     recent.map((row) => row.id),
-    ['d', 'c', 'b', 'a'],
+    ['d', 'c', 'b'],
   );
-  assert.equal(recent.length, 4);
+  assert.equal(recent.length, 3);
   assert.equal(recent.some((row) => row.id === 'old'), false);
   assert.equal(recentCurrentDrawings([]).length, 0);
 });

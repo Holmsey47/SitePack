@@ -87,7 +87,8 @@ export function searchEmptyLine(query: string): string {
   return `No drawings match "${query.trim()}"`;
 }
 
-export const RECENT_DRAWING_CAP = 4;
+export const RECENT_DRAWING_CAP = 3;
+export const LATEST_DRAWING_CAP = RECENT_DRAWING_CAP;
 
 function drawingStamp(drawing: Drawing): number {
   const updated = Date.parse(drawing.updated_at);

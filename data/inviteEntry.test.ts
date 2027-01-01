@@ -179,7 +179,12 @@ test('operatives never see the invite buttons', () => {
   assert.equal(whatsAppAt > 0 && textAt > whatsAppAt && shareAt > textAt && copyAt > shareAt, true);
   assert.match(panel, /smsShareUrl/);
   assert.match(panel, /minHeight: 56/);
+  assert.match(panel, /label="Send by text" variant="secondary" minHeight=\{56\}/);
   assert.match(panel, /minHeight=\{48\}/);
+  const button = fs.readFileSync(new URL('../components/ui.tsx', import.meta.url), 'utf8');
+  const secondaryAt = button.indexOf("variant === 'secondary' && styles.btnSecondary");
+  const minHeightAt = button.indexOf('minHeight != null && { minHeight:');
+  assert.equal(secondaryAt > 0 && minHeightAt > secondaryAt, true);
   assert.match(panel, /whatsAppShareUrl/);
   assert.match(panel, /Copied/);
   assert.match(panel, /SHARE_FAILED_TEXT/);
