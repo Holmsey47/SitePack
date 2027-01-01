@@ -48,6 +48,8 @@
     "lib/appVersion.test.ts",
     "lib/variationQueue.test.ts",
     "lib/variationPdf.test.ts",
-    "lib/variationWording.test.ts"
+    "lib/variationWording.test.ts",
+    "lib/bulkDrawingParser.test.ts",
+    "lib/pwaInstall.test.ts"
   ]
 }

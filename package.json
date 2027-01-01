@@ -1,7 +1,7 @@
 {
   "name": "sitepack",
   "main": "expo-router/entry",
-  "version": "0.2.13",
+  "version": "0.2.14",
   "scripts": {
     "start": "expo start",
     "android": "expo start --android",
@@ -9,7 +9,8 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
-    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --import ./scripts/register-alias.mjs --test data/folders.test.ts data/drawingLevel.test.ts data/createSite.test.ts data/inviteError.test.ts data/peopleGroups.test.ts data/joinCodes.test.ts data/inviteEntry.test.ts data/seatShape.test.ts data/companyPeople.test.ts data/setPersonRole.test.ts data/peopleVisibility.test.ts data/phoneWalk.test.ts data/deleteArchive.test.ts data/variations.test.ts data/drawingSeen.test.ts lib/drawingSeenQueue.test.ts lib/appLinks.test.ts lib/format.test.ts lib/inviteGrant.test.ts lib/authLink.test.ts lib/inviteRedirect.test.ts lib/hardwareBack.test.ts lib/offlinePack.test.ts lib/secureChunks.test.ts lib/contrast.test.ts lib/offlineGuard.test.ts lib/signOut.test.ts lib/joinCodeCache.test.ts lib/appVersion.test.ts lib/photoPrep.test.ts lib/photoPicker.test.ts lib/uploadBytes.test.ts lib/offlineSave.test.ts lib/variationQueue.test.ts lib/variationPdf.test.ts lib/variationWording.test.ts lib/snagQueue.test.ts lib/snagPdf.test.ts lib/snagWording.test.ts data/homeNewCounts.test.ts data/siteListSeen.test.ts data/siteDocuments.test.ts data/snags.test.ts data/startCompany.test.ts data/companyLogo.test.ts scripts/snag-rls-guard.test.mjs scripts/live-company.test.mjs scripts/build-apk.test.mjs scripts/release-signing.test.mjs scripts/android-arch.test.mjs scripts/bundleSecrets.test.mjs scripts/icon-font.test.mjs components/phone-status.test.mjs data/signNudge.test.ts lib/pdfCache.test.ts lib/pdfViewHtml.test.ts lib/viewerSecurity.test.ts components/pdf-menu.test.mjs lib/offlineFlush.test.ts lib/personRefresh.test.ts lib/offlineCopy.test.ts lib/reconnectRefetch.test.ts lib/fixtureReconnect.test.ts lib/loginError.test.ts lib/drawingUpload.test.ts lib/unsentQueue.test.ts scripts/drawing-storage-delete.test.mjs",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --import ./scripts/register-alias.mjs --test data/folders.test.ts data/drawingLevel.test.ts data/createSite.test.ts data/inviteError.test.ts data/peopleGroups.test.ts data/joinCodes.test.ts data/inviteEntry.test.ts data/seatShape.test.ts data/companyPeople.test.ts data/setPersonRole.test.ts data/peopleVisibility.test.ts data/phoneWalk.test.ts data/deleteArchive.test.ts data/variations.test.ts data/drawingSeen.test.ts lib/drawingSeenQueue.test.ts lib/appLinks.test.ts lib/format.test.ts lib/inviteGrant.test.ts lib/authLink.test.ts lib/inviteRedirect.test.ts lib/hardwareBack.test.ts lib/offlinePack.test.ts lib/secureChunks.test.ts lib/contrast.test.ts lib/offlineGuard.test.ts lib/signOut.test.ts lib/joinCodeCache.test.ts lib/appVersion.test.ts lib/photoPrep.test.ts lib/photoPicker.test.ts lib/uploadBytes.test.ts lib/offlineSave.test.ts lib/variationQueue.test.ts lib/variationPdf.test.ts lib/variationWording.test.ts lib/snagQueue.test.ts lib/snagPdf.test.ts lib/snagWording.test.ts data/homeNewCounts.test.ts data/siteListSeen.test.ts data/siteDocuments.test.ts data/snags.test.ts data/startCompany.test.ts data/companyLogo.test.ts scripts/snag-rls-guard.test.mjs scripts/live-company.test.mjs scripts/build-apk.test.mjs scripts/release-signing.test.mjs scripts/android-arch.test.mjs scripts/bundleSecrets.test.mjs scripts/icon-font.test.mjs components/phone-status.test.mjs data/signNudge.test.ts lib/pdfCache.test.ts lib/pdfViewHtml.test.ts lib/viewerSecurity.test.ts components/pdf-menu.test.mjs lib/offlineFlush.test.ts lib/personRefresh.test.ts lib/offlineCopy.test.ts lib/reconnectRefetch.test.ts lib/fixtureReconnect.test.ts lib/loginError.test.ts lib/drawingUpload.test.ts lib/unsentQueue.test.ts scripts/drawing-storage-delete.test.mjs lib/bulkDrawingParser.test.ts lib/pwaInstall.test.ts",
+    "export-web": "node scripts/export-web.mjs",
     "live:company": "node scripts/live-company.mjs",
     "seed:pdfs": "node ./scripts/write-sample-pdfs.mjs"
   },
@@ -45,6 +46,7 @@
     "expo-symbols": "~1.0.8",
     "expo-system-ui": "~6.0.9",
     "expo-web-browser": "~15.0.11",
+    "fflate": "^0.8.4",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^3.11.174",
     "react": "19.1.0",

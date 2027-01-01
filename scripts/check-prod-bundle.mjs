@@ -53,7 +53,7 @@ if (!fs.existsSync(vercelPath)) {
 const vercel = JSON.parse(fs.readFileSync(vercelPath, 'utf8'));
 const rewrites = Array.isArray(vercel.rewrites) ? vercel.rewrites : [];
 const headers = Array.isArray(vercel.headers) ? vercel.headers : [];
-const spaSource = '/((?!\\.well-known/).*)';
+const spaSource = '/((?!\\.well-known/|manifest\\.webmanifest$|apple-touch-icon\\.png$|icons/).*)';
 const hasVendor = rewrites.some(
   (rule) => rule.source === '/assets/node_modules/(.*)' && rule.destination === '/assets/vendor_modules/$1'
 );
@@ -74,8 +74,36 @@ const hasAssetLinksType = headers.some(
 
 if (!hasVendor || !hasSpa || swallowsWellKnown || !hasReferrer || !hasAssetLinksType) {
   console.error(
-    'dist/vercel.json needs the vendor rewrite, a SPA rewrite that excludes .well-known, Referrer-Policy: no-referrer, and Content-Type application/json for assetlinks.json.'
+    'dist/vercel.json needs the vendor rewrite, a SPA rewrite that excludes .well-known and PWA assets, Referrer-Policy: no-referrer, and Content-Type application/json for assetlinks.json.'
   );
+  process.exit(1);
+}
+
+const pwaRequired = [
+  'manifest.webmanifest',
+  'apple-touch-icon.png',
+  'icons/icon-192.png',
+  'icons/icon-512.png',
+];
+for (const relative of pwaRequired) {
+  if (!fs.existsSync(path.join(root, relative))) {
+    console.error(`dist/${relative} is missing.`);
+    process.exit(1);
+  }
+}
+const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.webmanifest'), 'utf8'));
+if (manifest.name !== 'SitePack' || manifest.display !== 'standalone' || manifest.start_url !== '/') {
+  console.error('dist/manifest.webmanifest is not the SitePack standalone manifest.');
+  process.exit(1);
+}
+const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+if (
+  !indexHtml.includes('no-referrer') ||
+  !indexHtml.includes('viewport-fit=cover') ||
+  !indexHtml.includes('apple-mobile-web-app-capable') ||
+  !indexHtml.includes('/manifest.webmanifest')
+) {
+  console.error('dist/index.html is missing PWA meta tags or no-referrer.');
   process.exit(1);
 }
 

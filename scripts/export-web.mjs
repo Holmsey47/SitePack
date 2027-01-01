@@ -54,3 +54,48 @@ const distWellKnown = path.resolve('dist/.well-known');
 fs.mkdirSync(distWellKnown, { recursive: true });
 fs.copyFileSync(assetLinks, path.join(distWellKnown, 'assetlinks.json'));
 console.log('Wrote dist/.well-known/assetlinks.json from public/.well-known/assetlinks.json.');
+
+const pwaFiles = [
+  'manifest.webmanifest',
+  'apple-touch-icon.png',
+  'icons/icon-192.png',
+  'icons/icon-512.png',
+];
+for (const relative of pwaFiles) {
+  const from = path.resolve('public', relative);
+  if (!fs.existsSync(from)) {
+    console.error(`public/${relative} is missing.`);
+    process.exit(1);
+  }
+  const to = path.resolve('dist', relative);
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  fs.copyFileSync(from, to);
+}
+console.log('Wrote PWA manifest and icons into dist/.');
+
+// web.output is "single", so Expo export does not apply app/+html.tsx.
+// Stamp the PWA tags into the built shell so iPhone Safari sees them before JS.
+const indexPath = path.resolve('dist/index.html');
+if (!fs.existsSync(indexPath)) {
+  console.error('dist/index.html is missing.');
+  process.exit(1);
+}
+let html = fs.readFileSync(indexPath, 'utf8');
+html = html.replace(
+  /<meta name="viewport" content="[^"]*"\s*\/>/,
+  '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, shrink-to-fit=no" />'
+);
+const headTags = [
+  '<meta name="referrer" content="no-referrer" />',
+  '<meta name="theme-color" content="#121820" />',
+  '<meta name="apple-mobile-web-app-capable" content="yes" />',
+  '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />',
+  '<meta name="apple-mobile-web-app-title" content="SitePack" />',
+  '<link rel="manifest" href="/manifest.webmanifest" />',
+  '<link rel="apple-touch-icon" href="/apple-touch-icon.png" />',
+];
+for (const tag of headTags) {
+  if (!html.includes(tag)) html = html.replace('</head>', `    ${tag}\n  </head>`);
+}
+fs.writeFileSync(indexPath, html);
+console.log('Wrote PWA meta tags into dist/index.html.');

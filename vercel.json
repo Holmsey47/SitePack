@@ -1,7 +1,7 @@
 {
   "rewrites": [
     { "source": "/assets/node_modules/(.*)", "destination": "/assets/vendor_modules/$1" },
-    { "source": "/((?!\\.well-known/).*)", "destination": "/index.html" }
+    { "source": "/((?!\\.well-known/|manifest\\.webmanifest$|apple-touch-icon\\.png$|icons/).*)", "destination": "/index.html" }
   ],
   "headers": [
     {
@@ -11,6 +11,18 @@
     {
       "source": "/.well-known/assetlinks.json",
       "headers": [{ "key": "Content-Type", "value": "application/json" }]
+    },
+    {
+      "source": "/manifest.webmanifest",
+      "headers": [{ "key": "Content-Type", "value": "application/manifest+json" }]
+    },
+    {
+      "source": "/apple-touch-icon.png",
+      "headers": [{ "key": "Content-Type", "value": "image/png" }]
+    },
+    {
+      "source": "/icons/(.*)",
+      "headers": [{ "key": "Content-Type", "value": "image/png" }]
     }
   ]
 }

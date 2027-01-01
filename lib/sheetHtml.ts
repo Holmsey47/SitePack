@@ -22,6 +22,7 @@ export function sheetViewHtml(pdfBase64: string, librarySource: string, workerSo
 <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=5, user-scalable=yes" />
 <style>
   html, body { margin: 0; height: 100%; background: #121820; color: #F4F1EA; font: 16px sans-serif; }
+  html, body { overflow: hidden; }
   body { display: flex; align-items: center; justify-content: center; overflow: auto; touch-action: pan-x pan-y; }
   canvas { display: block; }
   p { padding: 24px; }
