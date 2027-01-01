@@ -65,9 +65,23 @@ test('search finds current sheets by number, revision, title and level', () => {
   assert.equal(bySheet.hits.length, 1);
   assert.equal(bySheet.hits[0]?.drawing.id, 'd0');
   assert.equal(bySheet.hits[0]?.drawing.revision, 'D');
-  const byRev = searchCurrentDrawings(rows, 'rev d');
+  const byRev = searchCurrentDrawings(
+    [
+      ...rows,
+      drawing({
+        id: 'yard',
+        title: 'Compound Layout',
+        sheet_number: 'Y-01',
+        revision: 'A',
+        folder: 'Other',
+      }),
+    ],
+    'rev d',
+  );
   assert.equal(byRev.hits.every((hit) => hit.drawing.is_current), true);
+  assert.equal(byRev.hits.every((hit) => hit.drawing.revision === 'D'), true);
   assert.equal(byRev.hits.some((hit) => hit.drawing.id === 'd0'), true);
+  assert.equal(byRev.hits.some((hit) => hit.drawing.id === 'yard'), false);
   assert.equal(byRev.hits.some((hit) => hit.drawing.id === 'old'), false);
   const ceil = searchCurrentDrawings(rows, 'ceil');
   assert.equal(ceil.hits.some((hit) => hit.drawing.title === 'Level 2 Ceilings'), true);

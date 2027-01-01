@@ -18,24 +18,36 @@ function wordsOf(query: string): string[] {
 
 function haystack(drawing: Drawing): string {
   const revision = drawing.revision?.trim() ?? '';
-  return [
-    drawing.title,
-    drawing.sheet_number ?? '',
-    revision,
-    revision ? `rev ${revision}` : '',
-    displayLevel(drawing.level) ?? '',
-  ]
+  return [drawing.title, drawing.sheet_number ?? '', revision, displayLevel(drawing.level) ?? '']
     .join(' ')
     .toLocaleLowerCase();
 }
 
-/** Current sheets only. Every word must appear as a substring. */
+function isRevWord(word: string): boolean {
+  return word === 'rev' || word === 'revision';
+}
+
+/** Current sheets only. Every word must appear as a substring. "rev d" matches revision D only. */
 export function drawingMatchesQuery(drawing: Drawing, query: string): boolean {
   if (!drawing.is_current) return false;
   const words = wordsOf(query);
   if (words.length === 0) return false;
   const text = haystack(drawing);
-  return words.every((word) => text.includes(word));
+  const revision = (drawing.revision ?? '').trim().toLocaleLowerCase();
+  for (let index = 0; index < words.length; index += 1) {
+    const word = words[index] ?? '';
+    if (isRevWord(word)) {
+      if (!revision) return false;
+      const next = words[index + 1];
+      if (next && !isRevWord(next)) {
+        if (!revision.includes(next)) return false;
+        index += 1;
+      }
+      continue;
+    }
+    if (!text.includes(word)) return false;
+  }
+  return true;
 }
 
 export function searchResultLine(drawing: Drawing, folderName?: string): string {
