@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import test from 'node:test';
 import { zipSync, strToU8 } from 'fflate';
 import {
@@ -10,8 +11,10 @@ import {
 } from './bulkDrawingParser.ts';
 import {
   batchHasBlockingIssues,
+  crossFolderPrompt,
   matchQueuedDrawings,
   replaceIdForUpload,
+  showCrossFolderPrompt,
 } from './bulkDrawingMatch.ts';
 import { collectDrawingQueue } from './bulkDrawingCollect.ts';
 import { hasPdfMagic } from './pdfMagic.ts';
@@ -182,6 +185,32 @@ test('a sheet in another folder is not auto-superseded', () => {
   assert.equal(matched[0]?.crossFolder?.id, 'gf');
   assert.equal(matched[0]?.crossFolder?.folder, 'Ground floor');
   assert.equal(replaceIdForUpload(matched[0]!), null);
+  assert.equal(crossFolderPrompt(matched[0]!.crossFolder!), 'Also in Ground floor (Rev C), replace that one?');
+  assert.equal(showCrossFolderPrompt({ ...matched[0]!, status: 'ready' }), true);
+  assert.equal(showCrossFolderPrompt({ ...matched[0]!, status: 'uploaded' }), false);
+  assert.equal(showCrossFolderPrompt({ ...matched[0]!, status: 'replaced' }), false);
+});
+
+test('a blank cross-folder revision is left out of the prompt', () => {
+  assert.equal(
+    crossFolderPrompt({
+      id: 'x',
+      folder: 'First floor',
+      level: 'L2',
+      revision: '  ',
+      title: 'Plan',
+      sheetNumber: 'A-102',
+    }),
+    'Also in First floor, L2, replace that one?'
+  );
+});
+
+test('Needs a revision is rendered once on a bulk upload row', () => {
+  const bulk = fs.readFileSync('components/bulk-upload.tsx', 'utf8');
+  const hits = bulk.match(/Needs a revision/g) ?? [];
+  assert.equal(hits.length, 1);
+  assert.match(bulk, /crossFolderPrompt/);
+  assert.match(bulk, /showCrossFolderPrompt/);
 });
 
 test('an explicit tap replaces the cross-folder sheet', () => {

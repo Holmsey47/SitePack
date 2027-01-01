@@ -14,8 +14,10 @@ import { collectDrawingQueue, ZipDrawingError, type IncomingDrawingFile } from '
 import { type QueuedDrawingFile } from '@/lib/bulkDrawingParser';
 import {
   batchHasBlockingIssues,
+  crossFolderPrompt,
   matchQueuedDrawings,
   replaceIdForUpload,
+  showCrossFolderPrompt,
   type MatchedDrawingRow,
 } from '@/lib/bulkDrawingMatch';
 import { commitDrawingFile } from '@/lib/drawingUpload';
@@ -42,7 +44,6 @@ function statusFor(row: MatchedDrawingRow, status: RowStatus, reason?: string): 
   if (status === 'failed') return `Failed: ${reason || 'Upload failed'}`;
   if (status === 'uploading') return 'Uploading…';
   if (row.duplicateInBatch) return 'Same title as another file in this batch';
-  if (row.needsRevision) return 'Needs a revision';
   if (row.replacesRevision) return `Replaces Rev ${row.replacesRevision}`;
   if (row.crossFolderConfirmed && row.crossFolder) return `Replaces Rev ${row.crossFolder.revision}`;
   return 'Ready';
@@ -386,8 +387,9 @@ export function BulkUploadPanel({
           <Field label="Title" value={row.title} onChangeText={(value) => updateRow(row.id, { title: value })} autoCapitalize="words" />
           <Field label="Sheet number" value={row.sheetNumber} onChangeText={(value) => updateRow(row.id, { sheetNumber: value })} />
           <Field label="Revision" value={row.revision} onChangeText={(value) => updateRow(row.id, { revision: value })} placeholder="Required" />
-          {row.needsRevision ? <Text style={[textStyle.bodyStrong, { color: theme.danger }]}>Needs a revision</Text> : null}
-          {row.replacesRevision ? (
+          {row.needsRevision && (row.status === 'ready' || row.status === 'failed') ? (
+            <Text style={[textStyle.bodyStrong, { color: theme.danger }]}>Needs a revision</Text>
+          ) : row.replacesRevision ? (
             <Text style={[textStyle.bodyStrong, { color: theme.current }]}>Replaces Rev {row.replacesRevision}</Text>
           ) : (
             <Text
@@ -398,9 +400,9 @@ export function BulkUploadPanel({
               {row.statusLine}
             </Text>
           )}
-          {row.crossFolder && !row.replaceDrawingId ? (
+          {showCrossFolderPrompt(row) && row.crossFolder ? (
             <View style={{ gap: space.sm }}>
-              <Text style={textStyle.bodyStrong}>Also in {row.crossFolder.folder}, replace that one?</Text>
+              <Text style={textStyle.bodyStrong}>{crossFolderPrompt(row.crossFolder)}</Text>
               <Button
                 label={row.crossFolderConfirmed ? 'Will replace that sheet' : 'Replace that sheet'}
                 variant={row.crossFolderConfirmed ? 'primary' : 'secondary'}

@@ -14,10 +14,30 @@ export type MatchScope = {
 export type CrossFolderHit = {
   id: string;
   folder: string;
+  level: string | null;
   revision: string;
   title: string;
   sheetNumber: string | null;
 };
+
+/** Prompt copy for a sheet that already lives in another folder or level. */
+export function crossFolderPrompt(hit: CrossFolderHit): string {
+  const level = hit.level?.trim() ?? '';
+  const place = level ? `${hit.folder}, ${level}` : hit.folder;
+  const revision = hit.revision?.trim() ?? '';
+  const where = revision ? `${place} (Rev ${revision})` : place;
+  return `Also in ${where}, replace that one?`;
+}
+
+/** Hide the cross-folder prompt once the row has uploaded, replaced, or is uploading. */
+export function showCrossFolderPrompt(row: {
+  status?: string;
+  crossFolder: CrossFolderHit | null;
+  replaceDrawingId: string | null;
+}): boolean {
+  if (!row.crossFolder || row.replaceDrawingId) return false;
+  return row.status == null || row.status === 'ready' || row.status === 'failed';
+}
 
 export type MatchedDrawingRow = QueuedDrawingFile & {
   replaceDrawingId: string | null;
@@ -147,6 +167,7 @@ export function matchQueuedDrawings(
         ? {
             id: cross.id,
             folder: displayFolder(cross.folder),
+            level: displayLevel(cross.level),
             revision: cross.revision,
             title: cross.title,
             sheetNumber: cross.sheet_number,
