@@ -13,6 +13,7 @@ import {
   openJoinWhatsApp,
   showShareAction,
   whatsAppJoinMessage,
+  smsShareUrl,
   whatsAppShareUrl,
 } from './inviteEntry.ts';
 import { canManageSite } from './repo.ts';
@@ -55,6 +56,12 @@ test('the WhatsApp URL encodes newlines, ampersands, and the join link', () => {
   assert.equal(url.includes('https://sitepack-preview.vercel.app/join/'), false);
   assert.equal(decodeURIComponent(url.slice('https://wa.me/?text='.length)), message);
   assert.equal(joinCodeLink('k7qm-4xpr'), 'https://sitepack-preview.vercel.app/join/K7QM4XPR');
+  const sms = smsShareUrl(message);
+  assert.equal(sms, `sms:?&body=${encodeURIComponent(message)}`);
+  assert.equal(sms.startsWith('sms:?&body='), true);
+  assert.equal(sms.includes('\n'), false);
+  assert.equal(sms.includes('Oak & Yard'), false);
+  assert.equal(decodeURIComponent(sms.slice('sms:?&body='.length)), message);
 });
 
 test('web opens WhatsApp in a new tab and native uses openURL', async () => {
@@ -166,9 +173,11 @@ test('operatives never see the invite buttons', () => {
 
   const panel = fs.readFileSync(new URL('../components/JoinSharePanel.tsx', import.meta.url), 'utf8');
   const whatsAppAt = panel.indexOf('Share on WhatsApp');
+  const textAt = panel.indexOf('Send by text');
   const shareAt = panel.indexOf('Share…');
   const copyAt = panel.indexOf('Copy link');
-  assert.equal(whatsAppAt > 0 && shareAt > whatsAppAt && copyAt > shareAt, true);
+  assert.equal(whatsAppAt > 0 && textAt > whatsAppAt && shareAt > textAt && copyAt > shareAt, true);
+  assert.match(panel, /smsShareUrl/);
   assert.match(panel, /minHeight: 56/);
   assert.match(panel, /minHeight=\{48\}/);
   assert.match(panel, /whatsAppShareUrl/);

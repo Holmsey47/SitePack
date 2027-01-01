@@ -82,3 +82,8 @@ export function jobTileColumns(width: number): number {
   if (width >= 640) return 3;
   return 2;
 }
+
+/** On the phone 2-col grid, an odd tile count leaves the last tile across the full row. */
+export function jobTileSpansRow(index: number, count: number, columns = 2): boolean {
+  return columns === 2 && count % 2 === 1 && index === count - 1;
+}

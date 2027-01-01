@@ -189,6 +189,7 @@ export type PhonePackItem = {
   sheetNumber?: string | null;
   folder?: string;
   dated?: string | null;
+  updatedAt?: string | null;
 };
 
 /** Current sheets rebuilt from the downloaded pack when the live list cannot load. */
@@ -206,8 +207,8 @@ export function drawingsFromPackItems(siteId: string, items: readonly PhonePackI
     file_size_bytes: item.fileSizeBytes,
     content_type: 'application/pdf',
     uploaded_by: null,
-    created_at: '',
-    updated_at: '',
+    created_at: item.updatedAt ?? item.dated ?? '',
+    updated_at: item.updatedAt ?? item.dated ?? '',
     folder: item.folder?.trim() ? item.folder : 'Other',
     level: item.level,
   }));

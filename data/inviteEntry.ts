@@ -61,6 +61,11 @@ export function whatsAppShareUrl(message: string): string {
   return `https://wa.me/?text=${encodeURIComponent(message)}`;
 }
 
+/** Opens the SMS app with the join message. No phone number. Works on iOS and Android. */
+export function smsShareUrl(message: string): string {
+  return `sms:?&body=${encodeURIComponent(message)}`;
+}
+
 /**
  * Web tries a new tab first. Linking.openURL on web replaces this page, so it is the fallback.
  * Native always uses openURL.

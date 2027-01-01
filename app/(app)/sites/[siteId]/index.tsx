@@ -1,8 +1,8 @@
 import { JobTiles } from '@/components/job-tiles';
 import { PeoplePill, SitesBackButton } from '@/components/site-header';
-import { Button, Card, EmptyState, Muted, OverflowMenu, Screen, SearchField } from '@/components/ui';
+import { Button, Card, EmptyState, Muted, OverflowMenu, RevBadge, Screen, SearchField } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
-import { searchCapLine, searchCurrentDrawings, searchEmptyLine } from '@/data/drawingSearch';
+import { recentCurrentDrawings, searchCapLine, searchCurrentDrawings, searchEmptyLine } from '@/data/drawingSearch';
 import { mergedFolderName } from '@/data/folders';
 import { JOB_HOME_MAX_WIDTH, visibleJobTiles, type JobTile } from '@/data/jobHome';
 import { repo } from '@/data/index';
@@ -138,6 +138,7 @@ export default function JobHomeScreen() {
   const tiles = visibleJobTiles(person?.role);
   const currentCount = drawings.filter((drawing) => drawing.is_current).length;
   const searching = query.trim().length > 0;
+  const recent = recentCurrentDrawings(drawings);
   const results = searching
     ? searchCurrentDrawings(drawings, query, (drawing) => mergedFolderName(drawings, drawing.folder))
     : null;
@@ -178,6 +179,21 @@ export default function JobHomeScreen() {
           {site.name}
         </Text>
         <SearchField value={query} onChangeText={setQuery} placeholder="Search drawings" />
+        {!searching && recent.length > 0 ? (
+          <View style={{ gap: space.sm }}>
+            <Text style={textStyle.label}>Recent drawings</Text>
+            {recent.map((drawing) => (
+              <Card
+                key={drawing.id}
+                onPress={() => router.push(`/sites/${siteId}/drawing/${drawing.id}`)}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 48 }}>
+                  <Text style={[textStyle.bodyStrong, { flex: 1 }]}>{drawing.title}</Text>
+                  {drawing.revision ? <RevBadge revision={drawing.revision} current /> : null}
+                </View>
+              </Card>
+            ))}
+          </View>
+        ) : null}
         {searching && results ? (
           <View style={{ gap: space.sm }}>
             {results.hits.length === 0 ? (
@@ -187,8 +203,13 @@ export default function JobHomeScreen() {
                 <Card
                   key={hit.drawing.id}
                   onPress={() => router.push(`/sites/${siteId}/drawing/${hit.drawing.id}`)}>
-                  <Text style={textStyle.bodyStrong}>{hit.drawing.title}</Text>
-                  <Muted>{hit.line}</Muted>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+                    <View style={{ flex: 1, gap: space.xs }}>
+                      <Text style={textStyle.bodyStrong}>{hit.drawing.title}</Text>
+                      {hit.line ? <Muted>{hit.line}</Muted> : null}
+                    </View>
+                    {hit.drawing.revision ? <RevBadge revision={hit.drawing.revision} current /> : null}
+                  </View>
                 </Card>
               ))
             )}

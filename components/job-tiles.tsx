@@ -2,6 +2,7 @@ import { Icon } from '@/components/icon';
 import {
   JOB_TILE_MIN_HEIGHT,
   jobTileColumns,
+  jobTileSpansRow,
   type JobTile,
 } from '@/data/jobHome';
 import { SITE_BAR_BADGE_FONT, SITE_BAR_BADGE_SIZE } from '@/data/siteListSeen';
@@ -28,10 +29,11 @@ export function JobTiles({
   const tileWidth = Math.max(48, (inner - gap * (columns - 1)) / columns);
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap }}>
-      {tiles.map((tile) => {
+      {tiles.map((tile, index) => {
         const count = counts[tile.id] ?? 0;
         const showBadge = count > 0;
         const detail = details?.[tile.id];
+        const span = jobTileSpansRow(index, tiles.length, columns);
         return (
           <Pressable
             key={tile.id}
@@ -39,7 +41,7 @@ export function JobTiles({
             accessibilityLabel={showBadge ? `${tile.label}, ${count} new` : tile.label}
             onPress={() => onOpen(tile)}
             style={{
-              width: tileWidth,
+              width: span ? inner : tileWidth,
               minHeight: JOB_TILE_MIN_HEIGHT,
               minWidth: 48,
               borderRadius: 12,

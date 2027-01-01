@@ -4,6 +4,8 @@ import { drawingsFromPackItems } from '../lib/offlinePack.ts';
 import { packFolders } from './folders.ts';
 import {
   SEARCH_RESULT_CAP,
+  recentCurrentDrawings,
+  revisionMatchesToken,
   searchCapLine,
   searchCurrentDrawings,
   searchEmptyLine,
@@ -83,6 +85,21 @@ test('search finds current sheets by number, revision, title and level', () => {
   assert.equal(byRev.hits.some((hit) => hit.drawing.id === 'd0'), true);
   assert.equal(byRev.hits.some((hit) => hit.drawing.id === 'yard'), false);
   assert.equal(byRev.hits.some((hit) => hit.drawing.id === 'old'), false);
+  assert.equal(revisionMatchesToken('D', 'd'), true);
+  assert.equal(revisionMatchesToken('AD', 'd'), false);
+  const letter = searchCurrentDrawings(
+    [
+      drawing({
+        id: 'yard',
+        title: 'Compound Layout',
+        sheet_number: 'Y-01',
+        revision: 'A',
+        folder: 'Other',
+      }),
+    ],
+    'd',
+  );
+  assert.equal(letter.hits.some((hit) => hit.drawing.id === 'yard'), true);
   const ceil = searchCurrentDrawings(rows, 'ceil');
   assert.equal(ceil.hits.some((hit) => hit.drawing.title === 'Level 2 Ceilings'), true);
   const level = searchCurrentDrawings(rows, 'L2');
@@ -91,7 +108,8 @@ test('search finds current sheets by number, revision, title and level', () => {
   assert.equal(both.hits.length, 1);
   assert.equal(both.hits[0]?.drawing.title, 'Level 2 Ceilings');
   assert.equal(both.hits[0]?.line.includes('C-201'), true);
-  assert.equal(both.hits[0]?.line.includes('Rev D'), true);
+  assert.equal(both.hits[0]?.drawing.revision, 'D');
+  assert.equal(both.hits[0]?.line.includes('Rev D'), false);
   assert.equal(both.hits[0]?.line.includes('Ceilings'), true);
   assert.equal(both.hits[0]?.line.includes('L2'), true);
   assert.equal(searchCurrentDrawings(rows, 'zzz').hits.length, 0);
@@ -109,6 +127,25 @@ test('search never returns a superseded sheet and caps at 50', () => {
     searchCurrentDrawings(rows, 'a-101').hits.some((hit) => hit.drawing.revision === 'C'),
     false,
   );
+});
+
+test('recent drawings are the newest current sheets, capped at 4', () => {
+  const rows = [
+    drawing({ id: 'old', title: 'Old', revision: 'A', is_current: false, updated_at: '2026-12-01T00:00:00.000Z' }),
+    drawing({ id: 'a', title: 'A', revision: 'A', updated_at: '2026-10-01T00:00:00.000Z' }),
+    drawing({ id: 'b', title: 'B', revision: 'B', updated_at: '2026-11-01T00:00:00.000Z' }),
+    drawing({ id: 'c', title: 'C', revision: 'C', updated_at: '2026-12-02T00:00:00.000Z' }),
+    drawing({ id: 'd', title: 'D', revision: 'D', updated_at: '2026-12-03T00:00:00.000Z' }),
+    drawing({ id: 'e', title: 'E', revision: 'A', updated_at: '2026-09-01T00:00:00.000Z' }),
+  ];
+  const recent = recentCurrentDrawings(rows);
+  assert.deepEqual(
+    recent.map((row) => row.id),
+    ['d', 'c', 'b', 'a'],
+  );
+  assert.equal(recent.length, 4);
+  assert.equal(recent.some((row) => row.id === 'old'), false);
+  assert.equal(recentCurrentDrawings([]).length, 0);
 });
 
 test('offline pack items rebuild current drawings for folder and search', () => {

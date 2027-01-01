@@ -7,6 +7,7 @@ import {
   joinCodeLink,
   openJoinWhatsApp,
   showShareAction,
+  smsShareUrl,
   whatsAppJoinMessage,
   whatsAppShareUrl,
 } from '@/data/inviteEntry';
@@ -73,6 +74,16 @@ export function JoinSharePanel({ code, siteName, expiresAt, uses, maxUses }: Joi
     }
   }
 
+  async function onText() {
+    const message = whatsAppJoinMessage({ site: siteName, code });
+    setError('');
+    try {
+      await Linking.openURL(smsShareUrl(message));
+    } catch {
+      setError('Could not open Messages.');
+    }
+  }
+
   async function onShare() {
     const message = whatsAppJoinMessage({ site: siteName, code });
     setError('');
@@ -122,6 +133,7 @@ export function JoinSharePanel({ code, siteName, expiresAt, uses, maxUses }: Joi
           style={({ pressed }) => [styles.whatsApp, pressed && styles.pressed]}>
           <Text style={styles.whatsAppText}>Share on WhatsApp</Text>
         </Pressable>
+        <Button label="Send by text" variant="secondary" minHeight={56} onPress={() => void onText()} />
         {showShare ? (
           <Button label="Share…" variant="secondary" minHeight={48} onPress={() => void onShare()} />
         ) : null}

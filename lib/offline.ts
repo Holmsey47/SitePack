@@ -45,6 +45,7 @@ export type OfflinePackMeta = {
     sheetNumber?: string | null;
     folder?: string;
     dated?: string | null;
+    updatedAt?: string | null;
   }>;
 };
 
@@ -449,6 +450,7 @@ function packItemFromManifest(siteId: string, item: ManifestItem): OfflinePackMe
     sheetNumber: item.sheet_number ?? cached?.sheet_number ?? null,
     folder: cached?.folder,
     dated: item.dated ?? cached?.dated ?? null,
+    updatedAt: cached?.updated_at || item.dated || null,
   };
 }
 

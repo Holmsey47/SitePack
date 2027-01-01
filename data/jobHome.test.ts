@@ -5,6 +5,7 @@ import {
   JOB_HOME_TILES,
   JOB_TILE_MIN_HEIGHT,
   jobTileColumns,
+  jobTileSpansRow,
   ownerOrManager,
   visibleJobTiles,
   type JobTile,
@@ -19,6 +20,10 @@ test('job home ships five tiles in order, drawings first', () => {
   assert.equal(JOB_TILE_MIN_HEIGHT >= 120, true);
   assert.equal(jobTileColumns(390), 2);
   assert.equal(jobTileColumns(960), 4);
+  assert.equal(jobTileSpansRow(4, 5), true);
+  assert.equal(jobTileSpansRow(3, 5), false);
+  assert.equal(jobTileSpansRow(3, 4), false);
+  assert.equal(jobTileSpansRow(4, 5, 3), false);
 });
 
 test('a dummy owner or site-manager tile is hidden for an operative', () => {
@@ -60,6 +65,10 @@ test('job home has search and tiles, and no bottom bar', () => {
   assert.match(home, /siteBarCounts/);
   assert.match(home, /PeoplePill/);
   assert.match(drawings, /packFolders/);
+  assert.equal(drawings.includes('textStyle.display'), false);
+  assert.match(home, /RevBadge/);
+  assert.match(home, /Recent drawings/);
+  assert.match(home, /recentCurrentDrawings/);
   assert.equal(drawings.includes('SectionLabel>Drawings'), false);
   assert.equal(drawings.includes('phoneRows.map'), false);
   assert.match(drawings, /Update phone copy/);

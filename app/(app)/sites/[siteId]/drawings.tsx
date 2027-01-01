@@ -178,9 +178,6 @@ export default function DrawingsScreen() {
 
   return (
     <Screen>
-      <Text style={textStyle.display} numberOfLines={2}>
-        Drawings
-      </Text>
       {(() => {
         const unseenLine = manage && seenSummary ? siteUnseenLine(seenSummary.not_seen_by_everyone) : null;
         const line = [site.address_line, formatWhen(site.updated_at), unseenLine].filter(Boolean).join(' · ');
