@@ -48,3 +48,35 @@ test('offline read falls back to the phone copy and does not need a signed URL',
   assert.match(viewer, /localDrawingUri/);
   assert.match(viewer, /preferPhoneCopy|!online/);
 });
+
+test('pdf.js cache keys are fixed and the viewer reads them before the network', () => {
+  const pdfjs = fs.readFileSync('lib/pdfjsCache.ts', 'utf8');
+  assert.match(pdfjs, /sitepack-pdfjs/);
+  assert.match(pdfjs, /https:\/\/sitepack\.cache\/offline\/pdfjs\/pdf\.min\.pdfjs/);
+  assert.match(pdfjs, /https:\/\/sitepack\.cache\/offline\/pdfjs\/pdf\.worker\.min\.pdfjs/);
+  const sheet = fs.readFileSync('lib/sheetDocument.ts', 'utf8');
+  assert.match(sheet, /loadPdfjsSource/);
+  const offline = fs.readFileSync('lib/offline.ts', 'utf8');
+  assert.match(offline, /cachePdfjsAssets/);
+  const viewer = fs.readFileSync('app/(app)/sites/[siteId]/drawing/[drawingId].tsx', 'utf8');
+  assert.match(viewer, /if \(!online\)/);
+  assert.match(viewer, /readOfflineDrawing/);
+  const drawings = fs.readFileSync('app/(app)/sites/[siteId]/drawings.tsx', 'utf8');
+  assert.match(drawings, /readOfflineSiteDrawings/);
+  const invite = fs.readFileSync('app/(app)/sites/[siteId]/invite-code.tsx', 'utf8');
+  assert.match(invite, /Making a new join code stops the old link and code working/);
+});
+
+test('the service worker caches the shell and leaves drawing packs and Supabase alone', () => {
+  const writer = fs.readFileSync('scripts/write-sw.mjs', 'utf8');
+  assert.match(writer, /sitepack-shell-/);
+  assert.match(writer, /sitepack-drawings/);
+  assert.match(writer, /supabase\.co/);
+  assert.match(writer, /storage\/v1/);
+  assert.doesNotMatch(writer, /caches\.delete\('sitepack-drawings'\)/);
+  const layout = fs.readFileSync('app/_layout.tsx', 'utf8');
+  assert.match(layout, /serviceWorker\.register\('\/sw\.js'\)/);
+  const exported = fs.readFileSync('scripts/export-web.mjs', 'utf8');
+  assert.match(exported, /write-sw\.mjs/);
+});
+

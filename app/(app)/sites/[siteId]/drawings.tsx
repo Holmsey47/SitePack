@@ -16,7 +16,7 @@ import { showBackToast } from '@/lib/backToast';
 import { downloadCurrentPack, isPackReady, readCachedSites, readPackMeta } from '@/lib/offline';
 import { friendlyNetworkMessage } from '@/lib/offlineCopy';
 import { changedSheetCount, packIsStale, phoneCopyOutOfDateLine, phoneSheetRows } from '@/lib/offlinePack';
-import { loadSiteDrawings } from '@/lib/siteDrawings';
+import { loadSiteDrawings, readOfflineSiteDrawings } from '@/lib/siteDrawings';
 import { space, textStyle, theme } from '@/lib/theme';
 import { Text } from '@/src/theme/text';
 import { usePreventRemove, type NavigationAction } from '@react-navigation/native';
@@ -72,11 +72,13 @@ export default function DrawingsScreen() {
       );
     }
     const listed = await loadSiteDrawings(siteId);
-    setDrawings(listed.drawings);
+    const phone = listed.drawings.length > 0 ? listed.drawings : readOfflineSiteDrawings(siteId);
+    setDrawings(phone);
     setLoaded(true);
     setError('');
-    const currentIds = listed.drawings.filter((d) => d.is_current).map((d) => d.id);
-    setReady(isPackReady(siteId, currentIds));
+    const currentIds = phone.filter((d) => d.is_current).map((d) => d.id);
+    const packIds = readPackMeta(siteId)?.items.map((item) => item.drawingId) ?? [];
+    setReady(packIds.length > 0 && (currentIds.length === 0 || isPackReady(siteId, currentIds)));
     const manageNow = person ? canManageSite(person.role) : false;
     const seen = await refreshDrawingSeen(manageNow, person?.auth_user_id).catch(() => null);
     if (seen) {
@@ -225,7 +227,7 @@ export default function DrawingsScreen() {
         );
       })()}
       <SectionLabel>Folders</SectionLabel>
-      {folders.length === 0 ? (
+      {folders.length === 0 && !meta ? (
         <EmptyState
           icon="description"
           title="No drawings yet"
@@ -282,7 +284,7 @@ export default function DrawingsScreen() {
         </View>
       ) : null}
       <Muted>Download the current pack before you lose signal.</Muted>
-      {ready ? (
+      {ready || meta ? (
         <Text style={[textStyle.metaStrong, textStyle.tabular]}>
           Offline ready{meta?.downloadedAt ? ` · ${formatDate(meta.downloadedAt)}` : ''}
         </Text>
@@ -290,7 +292,7 @@ export default function DrawingsScreen() {
       {progress ? <Muted>{progress}</Muted> : null}
       {error ? <Text style={{ color: theme.danger }}>{friendlyNetworkMessage(error)}</Text> : null}
       <Button
-        label={ready ? 'Re-download current pack' : 'Download for offline'}
+        label={ready || meta ? 'Re-download current pack' : 'Download for offline'}
         variant={outOfDate ? 'secondary' : 'primary'}
         onPress={() => void onDownload()}
       />

@@ -99,3 +99,6 @@ for (const tag of headTags) {
 }
 fs.writeFileSync(indexPath, html);
 console.log('Wrote PWA meta tags into dist/index.html.');
+
+const sw = spawnSync(process.execPath, ['scripts/write-sw.mjs'], { stdio: 'inherit' });
+if ((sw.status ?? 1) !== 0) process.exit(sw.status ?? 1);

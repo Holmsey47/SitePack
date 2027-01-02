@@ -10,7 +10,7 @@ import { formatDate } from '@/lib/format';
 import { friendlyNetworkMessage } from '@/lib/offlineCopy';
 import { readPackMeta } from '@/lib/offline';
 import { phoneSheetRows } from '@/lib/offlinePack';
-import { loadSiteDrawings } from '@/lib/siteDrawings';
+import { loadSiteDrawings, readOfflineSiteDrawings } from '@/lib/siteDrawings';
 import { textStyle, theme } from '@/lib/theme';
 import { Text } from '@/src/theme/text';
 import { useRefetchOnReconnect } from '@/hooks/useRefetchOnReconnect';
@@ -72,7 +72,7 @@ export default function FolderScreen() {
     if (!siteId) return;
     try {
       const listed = await loadSiteDrawings(siteId);
-      setDrawings(listed.drawings);
+      setDrawings(listed.drawings.length > 0 ? listed.drawings : readOfflineSiteDrawings(siteId));
       setLoaded(true);
       setError(listed.fromPhone && listed.drawings.length === 0 ? 'Could not load folder' : '');
       const seen = await refreshDrawingSeen(manage, person?.auth_user_id).catch(() => null);

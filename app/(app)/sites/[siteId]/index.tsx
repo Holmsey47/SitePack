@@ -15,7 +15,7 @@ import { useRefetchOnReconnect } from '@/hooks/useRefetchOnReconnect';
 import { refreshDrawingSeen } from '@/lib/drawingSeenSync';
 import { readCachedSites, readPackMeta } from '@/lib/offline';
 import { friendlyNetworkMessage } from '@/lib/offlineCopy';
-import { loadSiteDrawings } from '@/lib/siteDrawings';
+import { loadSiteDrawings, readOfflineSiteDrawings } from '@/lib/siteDrawings';
 import { markSiteListSeen, pendingSiteListSaves, siteBarCounts } from '@/lib/siteListSeenSync';
 import { space, textStyle, theme } from '@/lib/theme';
 import { Text } from '@/src/theme/text';
@@ -96,7 +96,7 @@ export default function JobHomeScreen() {
       );
     }
     const listed = await loadSiteDrawings(siteId);
-    setDrawings(listed.drawings);
+    setDrawings(listed.drawings.length > 0 ? listed.drawings : readOfflineSiteDrawings(siteId));
     setLoaded(true);
     setError('');
   }, [siteId]);

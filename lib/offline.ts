@@ -23,6 +23,7 @@ import {
 } from '@/lib/offlineGuard';
 
 const SITES_KEY = 'sitepack.offline.sites';
+const PULSE_KEY = 'sitepack.offline.pulse';
 const OWNER_KEY = 'sitepack.offline.owner';
 const PACK_KEY = (siteId: string) => `sitepack.offline.pack.${siteId}`;
 const SNAG_LIST_PREFIX = 'sitepack.offline.snags.';
@@ -113,6 +114,7 @@ function clearLocalMetadata() {
         if (!key) continue;
         if (
           key === SITES_KEY ||
+          key === PULSE_KEY ||
           key === OWNER_KEY ||
           key.startsWith('sitepack.offline.pack.') ||
           key.startsWith(SNAG_LIST_PREFIX) ||
@@ -206,6 +208,18 @@ export async function adoptCacheOwner(userId: string): Promise<void> {
 export function cacheAssignedSites(sites: HomeSite[]) {
   if (!canReadCache()) return;
   writeJson(SITES_KEY, sites);
+}
+
+export function cachePulseSites(rows: unknown[]) {
+  if (!canReadCache()) return;
+  writeJson(PULSE_KEY, rows);
+}
+
+export function readCachedPulseSites<T>(): T[] {
+  if (wipeRunning && !cacheReadable(session)) return [];
+  const read = readOwned(session, () => readJson<T[]>(PULSE_KEY) ?? [], [] as T[]);
+  if (read.wipe) void wipeStoredBytes(session.generation);
+  return read.value;
 }
 
 /** Last snag list this phone loaded for the site. Cleared with the rest of the offline cache. */
@@ -406,6 +420,8 @@ export async function downloadCurrentPack(
       commit,
     });
     if (outcome === 'cancelled') throw new Error('Download stopped.');
+    const { cachePdfjsAssets } = await import('@/lib/pdfjsCache');
+    await cachePdfjsAssets().catch(() => undefined);
     return saved;
   }
 
@@ -462,10 +478,21 @@ export async function localDrawingUri(siteId: string, drawingId: string): Promis
     try {
       const cache = await caches.open('sitepack-drawings');
       const revision = hit?.revision ?? '';
-      let cached = await cache.match(drawingCacheRequest(drawingId, revision), {
-        ignoreSearch: true,
-        ignoreVary: true,
-      });
+      let cached = revision
+        ? await cache.match(drawingCacheRequest(drawingId, revision), {
+            ignoreSearch: true,
+            ignoreVary: true,
+          })
+        : undefined;
+      if (!cached) {
+        const listed = readCachedSiteDrawings(siteId)?.find((row) => row.id === drawingId);
+        if (listed?.revision) {
+          cached = await cache.match(drawingCacheRequest(drawingId, listed.revision), {
+            ignoreSearch: true,
+            ignoreVary: true,
+          });
+        }
+      }
       if (!cached) {
         try {
           cached = await cache.match(drawingId, { ignoreSearch: true, ignoreVary: true });

@@ -35,6 +35,7 @@ export default function InviteCodeScreen() {
   return (
     <Screen>
       <Muted>A valid code puts them straight on this site. No approval step.</Muted>
+      <Muted>Making a new join code stops the old link and code working.</Muted>
       <JoinCodeOffer key={siteId} siteId={siteId} siteName={siteName} />
     </Screen>
   );

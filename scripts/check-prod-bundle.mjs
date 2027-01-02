@@ -53,7 +53,7 @@ if (!fs.existsSync(vercelPath)) {
 const vercel = JSON.parse(fs.readFileSync(vercelPath, 'utf8'));
 const rewrites = Array.isArray(vercel.rewrites) ? vercel.rewrites : [];
 const headers = Array.isArray(vercel.headers) ? vercel.headers : [];
-const spaSource = '/((?!\\.well-known/|manifest\\.webmanifest$|apple-touch-icon\\.png$|icons/).*)';
+const spaSource = '/((?!\\.well-known/|manifest\\.webmanifest$|apple-touch-icon\\.png$|icons/|sw\\.js$).*)';
 const hasVendor = rewrites.some(
   (rule) => rule.source === '/assets/node_modules/(.*)' && rule.destination === '/assets/vendor_modules/$1'
 );
