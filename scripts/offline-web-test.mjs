@@ -1,6 +1,8 @@
 // Headless offline check against the production web export and a mocked Supabase.
 import { createServer } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
+import net from 'node:net';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium, webkit } from 'playwright-core';
@@ -147,8 +149,27 @@ function startServer() {
 }
 
 let mockOffline = false;
+let mockHits = 0;
+const proxyPort = 4180;
+const mockPort = 8443;
+
+function ensureMockCert() {
+  if (fs.existsSync('/tmp/sitepack-mock-key.pem') && fs.existsSync('/tmp/sitepack-mock-cert.pem')) return;
+  const made = spawnSync(
+    'openssl',
+    [
+      'req', '-x509', '-newkey', 'rsa:2048',
+      '-keyout', '/tmp/sitepack-mock-key.pem',
+      '-out', '/tmp/sitepack-mock-cert.pem',
+      '-days', '2', '-nodes', '-subj', '/CN=example.supabase.co',
+    ],
+    { stdio: 'ignore' },
+  );
+  if ((made.status ?? 1) !== 0) throw new Error('Could not create the local mock certificate.');
+}
 
 function startMockSupabase() {
+  ensureMockCert();
   const cors = {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Headers': '*',
@@ -164,6 +185,7 @@ function startMockSupabase() {
         req.destroy();
         return;
       }
+      mockHits += 1;
       const url = new URL(req.url ?? '/', `https://${supabaseHost}`);
       const send = (status, headers, body) => {
         res.writeHead(status, { ...cors, ...headers });
@@ -251,7 +273,49 @@ function startMockSupabase() {
   );
   return new Promise((resolve, reject) => {
     server.once('error', reject);
-    server.listen(443, '127.0.0.1', () => resolve(server));
+    server.listen(mockPort, '127.0.0.1', () => resolve(server));
+  });
+}
+
+function startProxy() {
+  const proxy = net.createServer((client) => {
+    client.once('data', (chunk) => {
+      const text = chunk.toString('utf8');
+      if (text.startsWith('CONNECT ')) {
+        const target = text.split(' ')[1] ?? '';
+        if (!target.startsWith(`${supabaseHost}:`)) {
+          client.end('HTTP/1.1 502 Bad Gateway\r\n\r\n');
+          return;
+        }
+        client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+        const upstream = net.connect(mockPort, '127.0.0.1');
+        client.pipe(upstream);
+        upstream.pipe(client);
+        upstream.on('error', () => client.end());
+        client.on('error', () => upstream.end());
+        return;
+      }
+      const first = text.split('\r\n')[0] ?? '';
+      const target = first.split(' ')[1] ?? '';
+      let url;
+      try {
+        url = new URL(target);
+      } catch {
+        client.end('HTTP/1.1 400 Bad Request\r\n\r\n');
+        return;
+      }
+      const upstream = net.connect(Number(url.port || 80), url.hostname, () => {
+        const rewritten = text.replace(target, `${url.pathname}${url.search}`);
+        upstream.write(rewritten);
+        client.pipe(upstream);
+        upstream.pipe(client);
+      });
+      upstream.on('error', () => client.end());
+    });
+  });
+  return new Promise((resolve, reject) => {
+    proxy.once('error', reject);
+    proxy.listen(proxyPort, '127.0.0.1', () => resolve(proxy));
   });
 }
 
@@ -315,16 +379,16 @@ async function runBrowser(browserType, name) {
   const browser = await browserType.launch({
     executablePath: name === 'chromium' ? '/usr/bin/google-chrome-stable' : undefined,
     headless: true,
-    args:
-      name === 'chromium'
-        ? ['--no-sandbox', '--disable-dev-shm-usage', '--ignore-certificate-errors', '--host-resolver-rules=MAP example.supabase.co 127.0.0.1']
-        : [],
+    proxy: { server: `http://127.0.0.1:${proxyPort}` },
+    args: name === 'chromium' ? ['--no-sandbox', '--disable-dev-shm-usage', '--ignore-certificate-errors'] : [],
   });
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, ignoreHTTPSErrors: true });
   const page = await context.newPage();
   page.setDefaultTimeout(25000);
   mockOffline = false;
+  const hitsBefore = mockHits;
   await signIn(page);
+  if (mockHits <= hitsBefore) throw new Error(`${name}: the mocked Supabase was not reached during sign-in`);
   await downloadPack(page);
   await page.getByText('Set out plans').click();
   await page.getByText('Ground floor plan').click();
@@ -389,7 +453,9 @@ async function runBrowser(browserType, name) {
   const cold = await fresh.newPage();
   cold.setDefaultTimeout(25000);
   mockOffline = false;
+  const coldHits = mockHits;
   await signIn(cold);
+  if (mockHits <= coldHits) throw new Error(`${name}: the mocked Supabase was not reached before the never-opened case`);
   await downloadPack(cold);
   mockOffline = true;
   await fresh.setOffline(true);
@@ -404,10 +470,12 @@ async function runBrowser(browserType, name) {
 
 const server = await startServer();
 const mock = await startMockSupabase();
+const proxy = await startProxy();
 try {
   await runBrowser(chromium, 'chromium');
   await runBrowser(webkit, 'webkit');
 } finally {
   server.close();
   mock.close();
+  proxy.close();
 }

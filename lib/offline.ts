@@ -6,7 +6,7 @@ import { deleteSnagIndexedDb, removeSnagQueueKeys } from '@/lib/snagQueue';
 
 import type { SnagList } from '@/data/snags';
 import type { Drawing, HomeSite, ManifestItem } from '@/data/types';
-import { drawingCacheRequest, legacyDrawingCacheKeys } from '@/lib/drawingCache';
+import { drawingCacheRequest, drawingCacheUrl, legacyDrawingCacheKeys } from '@/lib/drawingCache';
 import { drawingIdsToDelete, siteIdsFromPackKeys } from '@/lib/offlinePack';
 import { clearVariationQueue } from '@/lib/variationQueue';
 import {
@@ -143,6 +143,7 @@ async function deleteStoredFiles(): Promise<void> {
   if (Platform.OS === 'web') {
     try {
       await caches.delete('sitepack-drawings');
+      await caches.delete('sitepack-pdfjs');
     } catch {
       // Already gone.
     }
@@ -478,30 +479,27 @@ export async function localDrawingUri(siteId: string, drawingId: string): Promis
     try {
       const cache = await caches.open('sitepack-drawings');
       const revision = hit?.revision ?? '';
-      let cached = revision
-        ? await cache.match(drawingCacheRequest(drawingId, revision), {
-            ignoreSearch: true,
-            ignoreVary: true,
-          })
-        : undefined;
+      const matchOptions = { ignoreSearch: true, ignoreVary: true };
+      const matchSaved = async (revisionKey: string) => {
+        const url = drawingCacheUrl(drawingId, revisionKey);
+        // WebKit matches the URL string more reliably than a Request for this cache key.
+        return (await cache.match(url, matchOptions)) ?? (await cache.match(drawingCacheRequest(drawingId, revisionKey), matchOptions));
+      };
+      let cached = revision ? await matchSaved(revision) : undefined;
       if (!cached) {
         const listed = readCachedSiteDrawings(siteId)?.find((row) => row.id === drawingId);
-        if (listed?.revision) {
-          cached = await cache.match(drawingCacheRequest(drawingId, listed.revision), {
-            ignoreSearch: true,
-            ignoreVary: true,
-          });
-        }
+        if (listed?.revision) cached = await matchSaved(listed.revision);
       }
       if (!cached) {
         try {
-          cached = await cache.match(drawingId, { ignoreSearch: true, ignoreVary: true });
+          cached = await cache.match(drawingId, matchOptions);
         } catch {
           cached = undefined;
         }
       }
       if (!cached) return null;
-      const blob = await cached.blob();
+      const bytes = await cached.arrayBuffer();
+      const blob = new Blob([bytes], { type: 'application/pdf' });
       return URL.createObjectURL(blob);
     } catch {
       return null;

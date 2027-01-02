@@ -27,9 +27,23 @@ const source = `/* SitePack app shell. Drawing packs and Supabase responses are 
 const SHELL_CACHE = 'sitepack-shell-${version}';
 const PRECACHE = ${JSON.stringify(precache)};
 
+function requiredShellAsset(url) {
+  return url === '/index.html' || /\\/_expo\\/static\\/js\\/web\\/entry-[^/]+\\.js$/.test(url);
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(SHELL_CACHE).then((cache) => cache.addAll(PRECACHE)).then(() => self.skipWaiting()),
+    caches.open(SHELL_CACHE).then(async (cache) => {
+      for (const url of PRECACHE) {
+        try {
+          const response = await fetch(url);
+          if (!response.ok) throw new Error(url);
+          await cache.put(url, response);
+        } catch (error) {
+          if (requiredShellAsset(url)) throw error;
+        }
+      }
+    }).then(() => self.skipWaiting()),
   );
 });
 
@@ -58,10 +72,8 @@ function isSupabase(url) {
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   const url = new URL(request.url);
-  if (request.method !== 'GET' || url.origin !== self.location.origin || isSupabase(url)) {
-    event.respondWith(fetch(request));
-    return;
-  }
+  // Leave Supabase and other origins to the browser. WebKit fails a proxied respondWith fetch.
+  if (request.method !== 'GET' || url.origin !== self.location.origin || isSupabase(url)) return;
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request).catch(() => caches.open(SHELL_CACHE).then((cache) => cache.match('/index.html'))),

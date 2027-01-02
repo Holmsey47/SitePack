@@ -158,5 +158,28 @@ if (secretHits.length > 0) {
   process.exit(1);
 }
 
+const swPath = path.join(root, 'sw.js');
+if (!fs.existsSync(swPath)) {
+  console.error('dist/sw.js is missing.');
+  process.exit(1);
+}
+const swText = fs.readFileSync(swPath, 'utf8');
+const precacheMatch = swText.match(/const PRECACHE = (\[.*?\]);/);
+if (!precacheMatch) {
+  console.error('dist/sw.js is missing its precache list.');
+  process.exit(1);
+}
+const precache = JSON.parse(precacheMatch[1]);
+const missingPrecache = precache.filter((entry) => !fs.existsSync(path.join(root, entry.replace(/^\//, ''))));
+if (missingPrecache.length > 0 || precache.some((entry) => entry.includes('/assets/node_modules/'))) {
+  console.error('Service worker precache names a file that is not in the final dist:');
+  for (const entry of missingPrecache) console.error(entry);
+  process.exit(1);
+}
+if (!precache.includes('/index.html') || !precache.some((entry) => /\/_expo\/static\/js\/web\/entry-.*\.js$/.test(entry))) {
+  console.error('Service worker precache must include index.html and the entry bundle.');
+  process.exit(1);
+}
+
 console.log('Production bundle has no seed emails, seed password, or service_role.');
 console.log('dist/vercel.json excludes .well-known from the SPA rewrite and serves assetlinks.json as JSON.');

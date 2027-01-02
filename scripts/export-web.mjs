@@ -100,5 +100,30 @@ for (const tag of headTags) {
 fs.writeFileSync(indexPath, html);
 console.log('Wrote PWA meta tags into dist/index.html.');
 
+// Deploy serves vendor_modules. Rename before the service worker records asset names.
+const nodeModulesAssets = path.resolve('dist/assets/node_modules');
+const vendorModulesAssets = path.resolve('dist/assets/vendor_modules');
+if (fs.existsSync(nodeModulesAssets)) {
+  fs.rmSync(vendorModulesAssets, { recursive: true, force: true });
+  fs.renameSync(nodeModulesAssets, vendorModulesAssets);
+  const rewriteRoot = path.resolve('dist');
+  const rewrite = (dir) => {
+    for (const name of fs.readdirSync(dir)) {
+      const full = path.join(dir, name);
+      if (fs.statSync(full).isDirectory()) {
+        rewrite(full);
+        continue;
+      }
+      if (name === 'vercel.json' || name === 'sw.js') continue;
+      if (!/\.(js|html|css|json|webmanifest)$/.test(name)) continue;
+      const text = fs.readFileSync(full, 'utf8');
+      if (!text.includes('/assets/node_modules/')) continue;
+      fs.writeFileSync(full, text.split('/assets/node_modules/').join('/assets/vendor_modules/'));
+    }
+  };
+  rewrite(rewriteRoot);
+  console.log('Renamed dist/assets/node_modules to dist/assets/vendor_modules.');
+}
+
 const sw = spawnSync(process.execPath, ['scripts/write-sw.mjs'], { stdio: 'inherit' });
 if ((sw.status ?? 1) !== 0) process.exit(sw.status ?? 1);

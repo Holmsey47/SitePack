@@ -1,4 +1,5 @@
 import { Asset } from 'expo-asset';
+import { File } from 'expo-file-system';
 import { Platform } from 'react-native';
 
 /** Fixed keys. The hashed export URL changes every build; the bytes do not need that name. */
@@ -17,7 +18,7 @@ export async function readCachedPdfjs(kind: 'library' | 'worker'): Promise<strin
   if (Platform.OS !== 'web' || typeof caches === 'undefined') return null;
   try {
     const cache = await caches.open(PDFJS_CACHE);
-    const hit = await cache.match(cacheUrl(kind));
+    const hit = (await cache.match(cacheUrl(kind))) ?? (await cache.match(new Request(cacheUrl(kind))));
     if (!hit) return null;
     return hit.text();
   } catch {
@@ -40,6 +41,8 @@ async function fetchBundled(moduleId: number): Promise<string> {
   await asset.downloadAsync();
   const uri = asset.localUri ?? asset.uri;
   if (!uri) throw new Error('Could not open the sheet.');
+  // Android release builds hand back a file or content URI. fetch cannot read those.
+  if (uri.startsWith('file:') || uri.startsWith('content:')) return new File(uri).text();
   const response = await fetch(uri);
   if (!response.ok) throw new Error('Could not open the sheet.');
   return response.text();

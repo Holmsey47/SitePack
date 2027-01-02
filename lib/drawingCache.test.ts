@@ -38,9 +38,10 @@ test('offline read falls back to the phone copy and does not need a signed URL',
   const offline = fs.readFileSync('lib/offline.ts', 'utf8');
   assert.match(offline, /drawingCacheRequest/);
   assert.match(offline, /cache\.put\(\s*drawingCacheRequest/);
-  assert.match(offline, /cache\.match\(\s*drawingCacheRequest/);
+  assert.match(offline, /cache\.match\(\s*url/);
+  assert.match(offline, /drawingCacheUrl/);
   assert.equal(offline.includes('cache.put(item.drawing_id'), false);
-  assert.equal(offline.includes('cache.match(drawingId)'), false);
+  assert.match(offline, /cache\.match\(drawingId, matchOptions\)/);
   assert.match(offline, /ignoreSearch:\s*true/);
 
   const viewer = fs.readFileSync('app/(app)/sites/[siteId]/drawing/[drawingId].tsx', 'utf8');
@@ -78,5 +79,14 @@ test('the service worker caches the shell and leaves drawing packs and Supabase 
   assert.match(layout, /serviceWorker\.register\('\/sw\.js'\)/);
   const exported = fs.readFileSync('scripts/export-web.mjs', 'utf8');
   assert.match(exported, /write-sw\.mjs/);
+  assert.ok(exported.indexOf('vendor_modules') < exported.indexOf('write-sw.mjs'));
+  const pdfjs = fs.readFileSync('lib/pdfjsCache.ts', 'utf8');
+  assert.match(pdfjs, /file:/);
+  assert.match(pdfjs, /content:/);
+  assert.match(pdfjs, /new File\(uri\)\.text\(\)/);
+  const offline = fs.readFileSync('lib/offline.ts', 'utf8');
+  assert.match(offline, /caches\.delete\('sitepack-pdfjs'\)/);
+  const sheet = fs.readFileSync('lib/sheetHtml.ts', 'utf8');
+  assert.match(sheet, /disableWorker = true/);
 });
 
