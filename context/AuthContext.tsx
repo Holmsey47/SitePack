@@ -15,6 +15,9 @@ import { joinCodeCachePort } from '@/lib/joinCodeCacheStorage';
 import { clearOwnedQueues } from '@/lib/unsentQueue';
 import { clearCachedPdfs } from '@/lib/pdfCacheFiles';
 import { adoptCacheOwner, cacheOwnerUserId, deleteAllDrawingCaches } from '@/lib/offline';
+import { readNativePersonFile, writeNativePersonFile } from '@/lib/nativeDisk';
+import { coldStartUsesStoredSession } from '@/lib/offlineSession';
+import { deviceIsOnline } from '@/lib/variationQueue';
 import { authStorage } from '@/lib/secureSession';
 import { subscribeDeviceOnline } from '@/lib/deviceOnline';
 import {
@@ -54,11 +57,11 @@ const AuthContext = createContext<AuthState | null>(null);
 const PENDING_KEY = 'sitepack.pendingPassword';
 const PERSON_KEY = 'sitepack.auth.person';
 
-async function bindCache(userId: string | null) {
+async function bindCache(userId: string | null, companyId = '') {
   try {
     if (userId) {
       await bindJoinCodeCacheOwner(cacheOwnerUserId(), userId, joinCodeCachePort());
-      await adoptCacheOwner(userId);
+      await adoptCacheOwner(userId, companyId);
     } else {
       clearArchivedDocuments();
       writeRemembered(null);
@@ -131,7 +134,8 @@ function rememberedStorage(): Storage | null {
 
 function readRemembered(userId: string): Person | null {
   try {
-    const raw = rememberedStorage()?.getItem(PERSON_KEY);
+    const raw =
+      Platform.OS === 'web' ? rememberedStorage()?.getItem(PERSON_KEY) : readNativePersonFile();
     if (!raw) return null;
     const person = JSON.parse(raw) as Person;
     if (person?.auth_user_id !== userId || !isRole(person.role) || typeof person.id !== 'string') return null;
@@ -143,6 +147,10 @@ function readRemembered(userId: string): Person | null {
 
 function writeRemembered(person: Person | null) {
   try {
+    if (Platform.OS !== 'web') {
+      writeNativePersonFile(person?.auth_user_id ? JSON.stringify(person) : null);
+      return;
+    }
     const storage = rememberedStorage();
     if (!storage) return;
     if (!person?.auth_user_id) storage.removeItem(PERSON_KEY);
@@ -201,12 +209,18 @@ async function personForStoredUser(
 
 /** Wipe only when storage has no session, or the server rejected the one it has. */
 async function restoreStoredSession(): Promise<{ userId: string | null; person: Person | null; rejected: boolean }> {
+  const storedFirst = await readStoredSessionUser();
+  const deviceOnline = await deviceIsOnline().catch(() => false);
+  if (coldStartUsesStoredSession(deviceOnline, storedFirst?.userId ?? null) && storedFirst) {
+    const person = personForOffline(storedFirst.userId, storedFirst.email);
+    return { userId: storedFirst.userId, person, rejected: false };
+  }
   const supabase = getSupabase();
   const { data } = await supabase.auth.getSession();
   const fromClient = data.session?.user?.id
     ? { userId: data.session.user.id, email: data.session.user.email ?? null }
     : null;
-  const stored = fromClient ?? (await readStoredSessionUser());
+  const stored = fromClient ?? storedFirst ?? (await readStoredSessionUser());
   if (!stored) return { userId: null, person: null, rejected: false };
   const online = await classifyOnlineUser();
   const decision = coldStartCache(stored.userId, online);
@@ -421,8 +435,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               if (still()) setPerson(null);
               return;
             }
-            await bindCache(decision.userId);
             const person = await personForStoredUser(decision.userId, live.email, online);
+            if (decision.userId) await bindCache(decision.userId, person?.company_id ?? '');
             if (!still()) return;
             if (!person) {
               await bindCache(null);
@@ -435,8 +449,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!useFixtures && hasSupabaseConfig) {
           const started = await restoreStoredSession();
           if (!cancelled) {
-            if (started.userId) await bindCache(started.userId);
+            if (started.userId) await bindCache(started.userId, started.person?.company_id ?? '');
             else await bindCache(null);
+            if (started.person) writeRemembered(started.person);
             if (started.rejected) {
               try {
                 await getSupabase().auth.signOut({ scope: 'local' });

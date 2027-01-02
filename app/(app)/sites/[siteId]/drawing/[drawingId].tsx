@@ -36,7 +36,7 @@ import { deviceIsOnline } from '@/lib/variationQueue';
 import { localDrawingUri, readCachedSites, readPackMeta } from '@/lib/offline';
 import { readOfflineDrawing } from '@/lib/siteDrawings';
 import { drawingCopyIsStale } from '@/lib/offlinePack';
-import { saveSheet } from '@/lib/saveSheet';
+import { shareOpenDrawing } from '@/lib/saveSheet';
 import { hit, space, textStyle, theme } from '@/lib/theme';
 import { Text } from '@/src/theme/text';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
@@ -358,11 +358,17 @@ export default function DrawingViewerScreen() {
   }
 
   async function onSave() {
-    if (!uri || !drawing) return;
+    if (!uri) return;
+    const title = drawing?.title ?? cachedItem?.title;
+    if (!title) return;
     setSaving(true);
     setSaveError('');
     try {
-      await saveSheet(uri, `${drawing.title} Rev ${drawing.revision}.pdf`);
+      await shareOpenDrawing(uri, {
+        title,
+        sheet_number: drawing?.sheet_number ?? cachedItem?.sheetNumber ?? null,
+        revision: drawing?.revision ?? cachedItem?.revision ?? null,
+      });
     } catch {
       setSaveError('Could not save the sheet.');
     } finally {
@@ -527,6 +533,14 @@ export default function DrawingViewerScreen() {
         {error ? <Text style={{ color: theme.danger }}>{friendlyNetworkMessage(error)}</Text> : null}
         {error ? <Button label="Retry" variant="secondary" onPress={() => setRetrying((value) => !value)} /> : null}
         {saveError ? <Text style={{ color: theme.danger }}>{saveError}</Text> : null}
+        {uri ? (
+          <Button
+            label="Share / Save to phone"
+            minHeight={56}
+            loading={saving}
+            onPress={() => void onSave()}
+          />
+        ) : null}
         {statusLine && openSeen ? (
           <Pressable
             accessibilityRole="button"

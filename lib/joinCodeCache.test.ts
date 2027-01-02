@@ -365,7 +365,7 @@ test('bindCache for a different user drops the previous plaintext', async () => 
   const port = memoryPort();
   const id = '88888888-8888-4888-8888-888888888888';
   const owner = { id: 'user-a' as string | null };
-  async function bindCache(userId: string | null) {
+  async function bindCache(userId: string | null, companyId = '') {
     if (userId) {
       await bindJoinCodeCacheOwner(owner.id, userId, port);
       owner.id = userId;
@@ -385,7 +385,7 @@ test('bindCache for a different user drops the previous plaintext', async () => 
   const auth = fs.readFileSync(new URL('../context/AuthContext.tsx', import.meta.url), 'utf8');
   const bind = auth.slice(auth.indexOf('async function bindCache'), auth.indexOf('function authTokenKey'));
   const clearAt = bind.indexOf('await bindJoinCodeCacheOwner(cacheOwnerUserId(), userId, joinCodeCachePort())');
-  const adoptAt = bind.indexOf('await adoptCacheOwner(userId)');
+  const adoptAt = bind.indexOf('await adoptCacheOwner(userId, companyId)');
   assert.ok(clearAt > 0 && adoptAt > clearAt);
 });
 

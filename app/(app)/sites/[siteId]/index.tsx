@@ -12,7 +12,7 @@ import type { Drawing, HomeSite } from '@/data/types';
 import { ARCHIVE_SITE_CONFIRM, RESTORE_SITE_CONFIRM } from '@/data/walk';
 import { useRefetchOnReconnect } from '@/hooks/useRefetchOnReconnect';
 import { refreshDrawingSeen } from '@/lib/drawingSeenSync';
-import { readCachedSites, readPackMeta } from '@/lib/offline';
+import { cacheSiteCounts, readCachedSiteCounts, readCachedSites, readPackMeta } from '@/lib/offline';
 import { friendlyNetworkMessage } from '@/lib/offlineCopy';
 import { loadSiteDrawings, readOfflineSiteDrawings } from '@/lib/siteDrawings';
 import { markSiteListSeen, pendingSiteListSaves, siteBarCounts } from '@/lib/siteListSeenSync';
@@ -116,13 +116,20 @@ export default function JobHomeScreen() {
       documents = 0;
     }
     if (!badgeReadIsCurrent(token, countToken.current)) return;
-    setCounts({
+    if (!bar && !seen) {
+      const cached = readCachedSiteCounts(siteId);
+      if (cached) setCounts(cached);
+      return;
+    }
+    const nextCounts = {
       drawings: newDrawings,
       snags: bar?.snags ?? 0,
       variations: bar?.variations ?? 0,
       requests: bar?.requests ?? 0,
       documents,
-    });
+    };
+    cacheSiteCounts(siteId, nextCounts);
+    setCounts(nextCounts);
   }, [person, selfId, siteId]);
 
   useFocusEffect(

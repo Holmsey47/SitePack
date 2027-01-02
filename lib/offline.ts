@@ -8,6 +8,17 @@ import type { SnagList } from '@/data/snags';
 import type { Drawing, HomeSite, ManifestItem } from '@/data/types';
 import { drawingCacheRequest, drawingCacheUrl, legacyDrawingCacheKeys } from '@/lib/drawingCache';
 import { drawingIdsToDelete, siteIdsFromPackKeys } from '@/lib/offlinePack';
+import { documentNativeDisk } from '@/lib/nativeDisk';
+import {
+  nativeMetaKeys,
+  readNativeMeta,
+  readNativeOwner,
+  verifiedPackItems,
+  writeNativeMeta,
+  writeNativeOwner,
+  type NativeOwner,
+} from '@/lib/nativeMetaStore';
+import { nativeDrawingFileName } from '@/lib/nativePackPath';
 import { clearVariationQueue } from '@/lib/variationQueue';
 import {
   cacheReadable,
@@ -30,7 +41,6 @@ const SNAG_LIST_PREFIX = 'sitepack.offline.snags.';
 const snagListKey = (siteId: string) => `${SNAG_LIST_PREFIX}${siteId}`;
 const DRAWING_LIST_PREFIX = 'sitepack.offline.drawings.';
 const drawingListKey = (siteId: string) => `${DRAWING_LIST_PREFIX}${siteId}`;
-const OWNER_FILE = 'owner.json';
 
 export type OfflinePackMeta = {
   siteId: string;
@@ -50,10 +60,17 @@ export type OfflinePackMeta = {
   }>;
 };
 
-const session: CacheSession = createCacheSession();
+const session: CacheSession & { companyId: string } = { ...createCacheSession(), companyId: '' };
 let wipeRunning = false;
+let nativeDisk = Platform.OS === 'web' ? null : documentNativeDisk();
+
+function nativeOwner(): NativeOwner | null {
+  if (!nativeDisk || !session.userId) return null;
+  return { userId: session.userId, companyId: session.companyId };
+}
 
 function readJson<T>(key: string): T | null {
+  if (nativeDisk) return readNativeMeta<T>(nativeDisk, key, readNativeOwner(nativeDisk) ?? nativeOwner());
   try {
     const raw = globalThis.localStorage?.getItem(key);
     return raw ? (JSON.parse(raw) as T) : null;
@@ -63,6 +80,12 @@ function readJson<T>(key: string): T | null {
 }
 
 function writeJson(key: string, value: unknown) {
+  if (nativeDisk) {
+    const owner = nativeOwner() ?? readNativeOwner(nativeDisk);
+    if (!owner) return;
+    writeNativeMeta(nativeDisk, key, owner, value);
+    return;
+  }
   try {
     globalThis.localStorage?.setItem(key, JSON.stringify(value));
   } catch {
@@ -71,40 +94,21 @@ function writeJson(key: string, value: unknown) {
 }
 
 function persistedOwnerUserId(): string | null {
+  if (nativeDisk) return readNativeOwner(nativeDisk)?.userId ?? null;
   const stored = readJson<{ userId?: string }>(OWNER_KEY);
-  const fromStore = typeof stored?.userId === 'string' && stored.userId ? stored.userId : null;
-  if (Platform.OS === 'web') return fromStore;
-  const fromFile = readOwnerFile();
-  if (!fromStore || !fromFile || fromStore !== fromFile) return null;
-  return fromStore;
-}
-
-function readOwnerFile(): string | null {
-  try {
-    const file = new File(new Directory(Paths.document, 'sitepack'), OWNER_FILE);
-    if (!file.exists) return null;
-    const parsed = JSON.parse(file.textSync()) as { userId?: unknown };
-    return typeof parsed.userId === 'string' && parsed.userId ? parsed.userId : null;
-  } catch {
-    return null;
-  }
+  return typeof stored?.userId === 'string' && stored.userId ? stored.userId : null;
 }
 
 function writeOwner(userId: string) {
-  writeJson(OWNER_KEY, { userId });
-  if (Platform.OS === 'web') return;
-  try {
-    const root = new Directory(Paths.document, 'sitepack');
-    root.create(PACK_DIRECTORY_CREATE);
-    const file = new File(root, OWNER_FILE);
-    if (!file.exists) file.create();
-    file.write(JSON.stringify({ userId }));
-  } catch {
-    // The local record still names the owner. A missing file fails the next read closed.
+  if (nativeDisk) {
+    writeNativeOwner(nativeDisk, { userId, companyId: session.companyId });
+    return;
   }
+  writeJson(OWNER_KEY, { userId });
 }
 
 function clearLocalMetadata() {
+  if (nativeDisk) nativeDisk.clear();
   try {
     const store = globalThis.localStorage;
     if (store) {
@@ -149,12 +153,7 @@ async function deleteStoredFiles(): Promise<void> {
     }
     return;
   }
-  try {
-    const root = new Directory(Paths.document, 'sitepack');
-    if (root.exists) root.delete();
-  } catch {
-    // Already gone.
-  }
+  nativeDisk?.clear();
 }
 
 async function wipeStoredBytes(generation: number): Promise<void> {
@@ -190,10 +189,23 @@ export async function deleteAllDrawingCaches(): Promise<void> {
 }
 
 /** Keep this user's cache. Wipe first when the stored owner is missing or different. */
-export async function adoptCacheOwner(userId: string): Promise<void> {
+export async function adoptCacheOwner(userId: string, companyId = ''): Promise<void> {
   if (!userId) return;
-  const action = claimCacheSession(session, userId);
-  if (action === 'kept') return;
+  const stored = nativeDisk ? readNativeOwner(nativeDisk) : null;
+  if (companyId) session.companyId = companyId;
+  else if (stored?.userId === userId) session.companyId = stored.companyId;
+  const companyChanged =
+    Boolean(companyId) && Boolean(stored?.companyId) && stored?.userId === userId && stored.companyId !== companyId;
+  const action = companyChanged ? 'replaced' : claimCacheSession(session, userId);
+  if (companyChanged) {
+    session.generation += 1;
+    session.ownerUserId = null;
+    session.userId = userId;
+  }
+  if (action === 'kept') {
+    writeOwner(userId);
+    return;
+  }
   const generation = session.generation;
   clearLocalMetadata();
   let deleted = true;
@@ -204,6 +216,33 @@ export async function adoptCacheOwner(userId: string): Promise<void> {
   }
   if (!deleted || !finishClaim(session, userId, generation)) return;
   writeOwner(userId);
+}
+
+const COUNTS_PREFIX = 'sitepack.offline.counts.';
+const PEOPLE_PREFIX = 'sitepack.offline.people.';
+
+export function cacheSiteCounts(siteId: string, counts: Partial<Record<string, number>>) {
+  if (!siteId || !canReadCache()) return;
+  writeJson(`${COUNTS_PREFIX}${siteId}`, counts);
+}
+
+export function readCachedSiteCounts(siteId: string): Partial<Record<string, number>> | null {
+  if (!siteId || (wipeRunning && !cacheReadable(session))) return null;
+  const read = readOwned(session, () => readJson<Partial<Record<string, number>>>(`${COUNTS_PREFIX}${siteId}`), null);
+  if (read.wipe) void wipeStoredBytes(session.generation);
+  return read.value;
+}
+
+export function cacheSitePeople(siteId: string, rows: unknown[]) {
+  if (!siteId || !canReadCache()) return;
+  writeJson(`${PEOPLE_PREFIX}${siteId}`, rows);
+}
+
+export function readCachedSitePeople<T>(siteId: string): T[] | null {
+  if (!siteId || (wipeRunning && !cacheReadable(session))) return null;
+  const read = readOwned(session, () => readJson<T[]>(`${PEOPLE_PREFIX}${siteId}`), null);
+  if (read.wipe) void wipeStoredBytes(session.generation);
+  return read.value;
 }
 
 export function cacheAssignedSites(sites: HomeSite[]) {
@@ -260,12 +299,20 @@ export function readPackMeta(siteId: string): OfflinePackMeta | null {
   if (wipeRunning && !cacheReadable(session)) return null;
   const read = readOwned(session, () => readJson<OfflinePackMeta>(PACK_KEY(siteId)), null);
   if (read.wipe) void wipeStoredBytes(session.generation);
-  return read.value;
+  const meta = read.value;
+  if (!meta || !nativeDisk) return meta;
+  const items = verifiedPackItems(nativeDisk, siteId, meta.items).map((item) => ({
+    ...item,
+    localUri: nativeDisk?.drawingUri(siteId, item.drawingId),
+  }));
+  if (items.length === 0) return null;
+  return { ...meta, items };
 }
 
 export function cachedPackSiteIds(): string[] {
   if (!canReadCache()) return [];
   try {
+    if (nativeDisk) return siteIdsFromPackKeys(nativeMetaKeys(nativeDisk));
     const store = globalThis.localStorage;
     if (!store) return [];
     const keys: string[] = [];
@@ -309,7 +356,7 @@ async function removeDrawingFiles(
     const keep = new Set(currentIds);
     for (const id of dropIds) {
       if (!allowed()) return;
-      const file = new File(folder, `${id}.pdf`);
+      const file = new File(folder, nativeDrawingFileName(id));
       if (file.exists) file.delete();
     }
     for (const entry of folder.list()) {
@@ -329,8 +376,13 @@ async function removeDrawingFiles(
 export async function deleteSiteCache(siteId: string): Promise<void> {
   const ids = readPackMeta(siteId)?.items.map((item) => item.drawingId) ?? [];
   try {
-    globalThis.localStorage?.removeItem(PACK_KEY(siteId));
-    globalThis.localStorage?.removeItem(drawingListKey(siteId));
+    if (nativeDisk) {
+      nativeDisk.remove(`${PACK_KEY(siteId)}.json`);
+      nativeDisk.remove(`${drawingListKey(siteId)}.json`);
+    } else {
+      globalThis.localStorage?.removeItem(PACK_KEY(siteId));
+      globalThis.localStorage?.removeItem(drawingListKey(siteId));
+    }
   } catch {
     // The files still go.
   }
@@ -434,16 +486,19 @@ export async function downloadCurrentPack(
     items,
     write: async (item) => {
       if (!allowed()) return;
-      const destination = new File(folder, `${item.drawing_id}.pdf`);
+      const destination = new File(folder, nativeDrawingFileName(item.drawing_id));
       const downloaded = await File.downloadFileAsync(item.signed_url, destination, { idempotent: true });
       if (!allowed()) return;
       done += 1;
       onProgress?.(done, items.length);
-      saved.items.push({ ...packItemFromManifest(siteId, item), localUri: downloaded.uri });
+      saved.items.push({
+        ...packItemFromManifest(siteId, item),
+        localUri: nativeDisk?.drawingUri(siteId, item.drawing_id) ?? downloaded.uri,
+      });
     },
     discard: async (item) => {
       try {
-        const destination = new File(folder, `${item.drawing_id}.pdf`);
+        const destination = new File(folder, nativeDrawingFileName(item.drawing_id));
         if (destination.exists) destination.delete();
       } catch {
         // The wipe already removed the folder.
@@ -505,13 +560,8 @@ export async function localDrawingUri(siteId: string, drawingId: string): Promis
       return null;
     }
   }
-  if (hit?.localUri) return hit.localUri;
-  try {
-    const file = new File(new Directory(Paths.document, 'sitepack', siteId), `${drawingId}.pdf`);
-    return file.exists ? file.uri : null;
-  } catch {
-    return null;
-  }
+  if (nativeDisk?.drawingExists(siteId, drawingId)) return nativeDisk.drawingUri(siteId, drawingId);
+  return null;
 }
 
 export function isPackReady(siteId: string, currentIds: string[]): boolean {
@@ -521,6 +571,7 @@ export function isPackReady(siteId: string, currentIds: string[]): boolean {
 }
 
 session.ownerUserId = persistedOwnerUserId();
+if (nativeDisk) session.companyId = readNativeOwner(nativeDisk)?.companyId ?? '';
 
 /** The user the on-device cache belongs to, or null when nobody owns it yet. */
 export function cacheOwnerUserId(): string | null {

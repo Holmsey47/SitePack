@@ -78,8 +78,10 @@ test('job home has tiles and no search, and Drawings owns search', () => {
   assert.equal(home.includes('Recent drawings'), false);
   assert.equal(drawings.includes('SectionLabel>Drawings'), false);
   assert.equal(drawings.includes('phoneRows.map'), false);
-  assert.match(drawings, /Update phone copy/);
-  assert.match(drawings, /Download for offline/);
+  assert.match(drawings, /Update saved drawings/);
+  assert.match(drawings, /Save drawings for offline/);
+  assert.match(drawings, /Saved inside SitePack. Open them here with no signal./);
+  assert.match(drawings, /Saved for offline/);
   assert.match(drawings, /On this phone/);
   const layout = fs.readFileSync('app/(app)/_layout.tsx', 'utf8');
   assert.match(layout, /sites\/\[siteId\]\/drawings/);

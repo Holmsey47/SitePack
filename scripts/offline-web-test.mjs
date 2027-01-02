@@ -385,8 +385,9 @@ async function assertSheet(page, label) {
 async function downloadPack(page) {
   await page.getByText('Oakfield School').click();
   await page.getByText('Drawings', { exact: true }).click();
-  await page.getByRole('button', { name: 'Download for offline' }).click();
-  await page.getByText('Offline ready').waitFor({ timeout: 30000 });
+  await page.getByRole('button', { name: 'Save drawings for offline' }).click();
+  await page.getByText('Saved for offline').waitFor({ timeout: 30000 });
+  await page.getByText('Saved inside SitePack. Open them here with no signal.').waitFor();
 }
 
 async function runBrowser(browserType, name) {
@@ -457,7 +458,11 @@ async function runBrowser(browserType, name) {
   if (!drawingsText.includes('Set out plans') || drawingsText.includes('No drawings yet')) {
     throw new Error(`${name}: Drawings page did not show saved folders. Page: ${drawingsText.slice(0, 400)}`);
   }
-  if (!drawingsText.includes('Offline ready')) throw new Error(`${name}: Offline ready missing`);
+  if (!drawingsText.includes('Saved for offline')) throw new Error(`${name}: Saved for offline missing`);
+  if (!drawingsText.includes('Saved inside SitePack. Open them here with no signal.')) {
+    throw new Error(`${name}: saved-inside line missing`);
+  }
+  if (!drawingsText.includes('Update saved drawings')) throw new Error(`${name}: Update saved drawings missing`);
   await page.screenshot({ path: `/opt/cursor/artifacts/offline_${name}_drawings.png` });
 
   await page.goto(`${origin}/sites/${SITE}`, { waitUntil: 'domcontentloaded' });
@@ -469,6 +474,29 @@ async function runBrowser(browserType, name) {
   await page.getByPlaceholder('Search drawings').fill('ground floor');
   await page.getByRole('button', { name: /Ground floor plan A-101/ }).click();
   await assertSheet(page, `${name} reload`);
+  const downloadPromise = page.waitForEvent('download', { timeout: 8000 }).catch(() => null);
+  await page.evaluate(() => {
+    const marker = { shared: false };
+    window.__sitepackShare = marker;
+    const nav = navigator;
+    if (typeof nav.share === 'function') {
+      const original = nav.share.bind(nav);
+      nav.share = async (data) => {
+        marker.shared = true;
+        return original(data);
+      };
+    }
+  });
+  await page.getByRole('button', { name: 'Share / Save to phone' }).click();
+  const download = await downloadPromise;
+  const shared = await page.evaluate(() => Boolean(window.__sitepackShare?.shared));
+  if (!download && !shared) throw new Error(`${name}: Share / Save to phone did not download or share`);
+  if (download) {
+    const filename = download.suggestedFilename();
+    if (!filename.includes('Ground floor plan') || !filename.includes('Rev C')) {
+      throw new Error(`${name}: share download name was ${filename}`);
+    }
+  }
   await page.screenshot({ path: `/opt/cursor/artifacts/offline_${name}_reload.png` });
   await context.close();
 

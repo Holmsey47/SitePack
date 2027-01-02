@@ -49,7 +49,7 @@ test('session expiry wipes the drawing cache', () => {
   const listener = auth.slice(auth.indexOf('onAuthStateChange'), auth.indexOf('const started = await restoreStoredSession'));
   assert.match(listener, /if \(!live\) \{[\s\S]*bindCache\(null\)/);
   assert.match(listener, /coldStartCache/);
-  assert.match(auth, /async function bindCache\(userId: string \| null\) \{[\s\S]*deleteAllDrawingCaches/);
+  assert.match(auth, /async function bindCache\(userId: string \| null, companyId = ''\) \{[\s\S]*deleteAllDrawingCaches/);
   assert.match(auth, /signOut: async \(\) => \{[\s\S]*bindCache\(null\)/);
 });
 
@@ -76,7 +76,9 @@ test('a read wipes when the owner is missing or is a different user, and does no
   assert.equal(claimCacheSession(same, 'alice'), 'kept');
   const offline = fs.readFileSync('lib/offline.ts', 'utf8');
   assert.match(offline, /readOwned/);
-  assert.match(offline, /owner\.json/);
+  assert.match(offline, /readNativeOwner/);
+  const disk = fs.readFileSync('lib/nativeMetaStore.ts', 'utf8');
+  assert.match(disk, /owner\.json/);
   assert.match(offline, /adoptCacheOwner/);
 });
 

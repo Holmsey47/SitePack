@@ -305,7 +305,7 @@ export default function DrawingsScreen() {
           ) : null}
           {outOfDate ? (
             <Button
-              label="Update phone copy"
+              label="Update saved drawings"
               minHeight={56}
               loading={downloading}
               onPress={() => void onDownload()}
@@ -313,17 +313,18 @@ export default function DrawingsScreen() {
           ) : null}
         </View>
       ) : null}
-      <Muted>Download the current pack before you lose signal.</Muted>
+      <Muted>Saved inside SitePack. Open them here with no signal.</Muted>
       {ready || meta ? (
         <Text style={[textStyle.metaStrong, textStyle.tabular]}>
-          Offline ready{meta?.downloadedAt ? ` · ${formatDate(meta.downloadedAt)}` : ''}
+          Saved for offline{meta?.downloadedAt ? ` · ${formatDate(meta.downloadedAt)}` : ''}
         </Text>
       ) : null}
       {progress ? <Muted>{progress}</Muted> : null}
       {error ? <Text style={{ color: theme.danger }}>{friendlyNetworkMessage(error)}</Text> : null}
       <Button
-        label={ready || meta ? 'Re-download current pack' : 'Download for offline'}
+        label={ready || meta ? 'Update saved drawings' : 'Save drawings for offline'}
         variant={outOfDate ? 'secondary' : 'primary'}
+        minHeight={56}
         onPress={() => void onDownload()}
       />
         </>
