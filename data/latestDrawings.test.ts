@@ -41,14 +41,15 @@ test('Latest drawings starts closed and remembers the toggle', () => {
   }
 });
 
-test('closed Latest drawings fits name, search, bar and five tiles on 360x740', () => {
+test('closed Latest drawings fits name, bar and five tiles on 360x740', () => {
   assert.equal(JOB_TILE_MIN_HEIGHT, 120);
-  assert.equal(jobHomeClosedContentHeight(1), 640);
-  assert.equal(jobHomeClosedContentHeight(2), 674);
+  assert.equal(jobHomeClosedContentHeight(1), 578);
+  assert.equal(jobHomeClosedContentHeight(2), 612);
   assert.equal(jobHomeClosedFitsPhone(1), true);
   assert.equal(jobHomeClosedFitsPhone(2), true);
   assert.equal(jobHomeClosedContentHeight(2) < JOB_HOME_PHONE_HEIGHT, true);
   const home = fs.readFileSync('app/(app)/sites/[siteId]/index.tsx', 'utf8');
+  assert.equal(home.includes('Search drawings'), false);
   const bar = fs.readFileSync('components/latest-drawings.tsx', 'utf8');
   assert.match(home, /LatestDrawings/);
   assert.equal(home.includes('Recent drawings'), false);

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import test from 'node:test';
 import { drawingsFromPackItems } from '../lib/offlinePack.ts';
 import { packFolders } from './folders.ts';
@@ -176,4 +177,17 @@ test('offline pack items rebuild current drawings for folder and search', () => 
   );
   const hit = searchCurrentDrawings(drawings, 'l2 ceil');
   assert.equal(hit.hits[0]?.drawing.id, 'd1');
+});
+
+test('Drawings search replaces the folder list and Job home has no search box', () => {
+  const drawings = fs.readFileSync('app/(app)/sites/[siteId]/drawings.tsx', 'utf8');
+  const home = fs.readFileSync('app/(app)/sites/[siteId]/index.tsx', 'utf8');
+  assert.equal(home.includes('Search drawings'), false);
+  assert.match(drawings, /placeholder="Search drawings"/);
+  const searchAt = drawings.indexOf('SearchField');
+  const metaAt = drawings.indexOf('site.address_line');
+  const foldersAt = drawings.indexOf('SectionLabel>Folders');
+  assert.equal(searchAt > 0 && searchAt < metaAt && metaAt < foldersAt, true);
+  assert.match(drawings, /searching && results \?/);
+  assert.match(drawings, /packFolders/);
 });

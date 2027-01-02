@@ -1,10 +1,9 @@
 import { JobTiles } from '@/components/job-tiles';
 import { LatestDrawings } from '@/components/latest-drawings';
 import { PeoplePill, SitesBackButton } from '@/components/site-header';
-import { Button, Card, EmptyState, Muted, OverflowMenu, RevBadge, Screen, SearchField } from '@/components/ui';
+import { Button, EmptyState, Muted, OverflowMenu, Screen } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
-import { recentCurrentDrawings, searchCapLine, searchCurrentDrawings, searchEmptyLine } from '@/data/drawingSearch';
-import { mergedFolderName } from '@/data/folders';
+import { recentCurrentDrawings } from '@/data/drawingSearch';
 import { JOB_HOME_MAX_WIDTH, visibleJobTiles, type JobTile } from '@/data/jobHome';
 import { repo } from '@/data/index';
 import { canManageSite } from '@/data/repo';
@@ -31,7 +30,6 @@ export default function JobHomeScreen() {
   const manage = person ? canManageSite(person.role) : false;
   const [site, setSite] = useState<HomeSite | null>(null);
   const [drawings, setDrawings] = useState<Drawing[]>([]);
-  const [query, setQuery] = useState('');
   const [error, setError] = useState('');
   const [loaded, setLoaded] = useState(false);
   const [counts, setCounts] = useState<Partial<Record<string, number>>>({});
@@ -138,11 +136,7 @@ export default function JobHomeScreen() {
 
   const tiles = visibleJobTiles(person?.role);
   const currentCount = drawings.filter((drawing) => drawing.is_current).length;
-  const searching = query.trim().length > 0;
   const latest = recentCurrentDrawings(drawings);
-  const results = searching
-    ? searchCurrentDrawings(drawings, query, (drawing) => mergedFolderName(drawings, drawing.folder))
-    : null;
 
   function openTile(tile: JobTile) {
     if (!siteId) return;
@@ -179,46 +173,20 @@ export default function JobHomeScreen() {
         <Text style={textStyle.display} numberOfLines={2}>
           {site.name}
         </Text>
-        <SearchField value={query} onChangeText={setQuery} placeholder="Search drawings" />
-        {!searching && latest.length > 0 ? (
+        {latest.length > 0 ? (
           <LatestDrawings
             drawings={latest}
             onOpen={(drawing) => router.push(`/sites/${siteId}/drawing/${drawing.id}`)}
           />
         ) : null}
-        {searching && results ? (
-          <View style={{ gap: space.sm }}>
-            {results.hits.length === 0 ? (
-              <Text style={textStyle.body}>{searchEmptyLine(query)}</Text>
-            ) : (
-              results.hits.map((hit) => (
-                <Card
-                  key={hit.drawing.id}
-                  onPress={() => router.push(`/sites/${siteId}/drawing/${hit.drawing.id}`)}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-                    <View style={{ flex: 1, gap: space.xs }}>
-                      <Text style={textStyle.bodyStrong}>{hit.drawing.title}</Text>
-                      {hit.line ? (
-                        <Text style={[textStyle.meta, { flexShrink: 1 }]}>{hit.line}</Text>
-                      ) : null}
-                    </View>
-                    {hit.drawing.revision ? <RevBadge revision={hit.drawing.revision} current /> : null}
-                  </View>
-                </Card>
-              ))
-            )}
-            {results.capped ? <Muted>{searchCapLine(results.hits.length, results.total)}</Muted> : null}
-          </View>
-        ) : (
-          <JobTiles
-            tiles={tiles}
-            counts={counts}
-            details={{
-              drawings: `${currentCount} sheet${currentCount === 1 ? '' : 's'}`,
-            }}
-            onOpen={openTile}
-          />
-        )}
+        <JobTiles
+          tiles={tiles}
+          counts={counts}
+          details={{
+            drawings: `${currentCount} sheet${currentCount === 1 ? '' : 's'}`,
+          }}
+          onOpen={openTile}
+        />
         {error ? <Text style={{ color: theme.danger }}>{friendlyNetworkMessage(error)}</Text> : null}
         {person?.role === 'owner' && confirmArchive ? (
           <View style={{ gap: space.md }}>

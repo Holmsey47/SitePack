@@ -1,8 +1,9 @@
 import { Icon } from '@/components/icon';
-import { Button, Card, EmptyState, GlanceRow, Muted, OutOfDateBadge, Screen, SectionLabel, SeenRejectNotice } from '@/components/ui';
+import { Button, Card, EmptyState, GlanceRow, Muted, OutOfDateBadge, RevBadge, Screen, SearchField, SectionLabel, SeenRejectNotice } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
+import { searchCapLine, searchCurrentDrawings, searchEmptyLine } from '@/data/drawingSearch';
 import { newDrawingsLine, siteUnseenLine, type SiteSeenSummary, type UnseenDrawing } from '@/data/drawingSeen';
-import { packFolders } from '@/data/folders';
+import { mergedFolderName, packFolders } from '@/data/folders';
 import { repo } from '@/data/index';
 import { canManageSite } from '@/data/repo';
 import type { Drawing, HomeSite, ManifestItem } from '@/data/types';
@@ -36,6 +37,7 @@ export default function DrawingsScreen() {
   const mounted = useRef(true);
   const [site, setSite] = useState<HomeSite | null>(null);
   const [drawings, setDrawings] = useState<Drawing[]>([]);
+  const [query, setQuery] = useState('');
   const [progress, setProgress] = useState<string>('');
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
@@ -99,6 +101,10 @@ export default function DrawingsScreen() {
   useRefetchOnReconnect(load);
 
   const folders = packFolders(drawings);
+  const searching = query.trim().length > 0;
+  const results = searching
+    ? searchCurrentDrawings(drawings, query, (drawing) => mergedFolderName(drawings, drawing.folder))
+    : null;
   const meta = siteId ? readPackMeta(siteId) : null;
   const currentSheets = drawings
     .filter((drawing) => drawing.is_current)
@@ -180,6 +186,30 @@ export default function DrawingsScreen() {
 
   return (
     <Screen>
+      <SearchField value={query} onChangeText={setQuery} placeholder="Search drawings" />
+      {searching && results ? (
+        <View style={{ gap: space.sm }}>
+          {results.hits.length === 0 ? (
+            <Text style={textStyle.body}>{searchEmptyLine(query)}</Text>
+          ) : (
+            results.hits.map((hit) => (
+              <Card
+                key={hit.drawing.id}
+                onPress={() => router.push(`/sites/${siteId}/drawing/${hit.drawing.id}`)}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+                  <View style={{ flex: 1, gap: space.xs }}>
+                    <Text style={textStyle.bodyStrong}>{hit.drawing.title}</Text>
+                    {hit.line ? <Text style={[textStyle.meta, { flexShrink: 1 }]}>{hit.line}</Text> : null}
+                  </View>
+                  {hit.drawing.revision ? <RevBadge revision={hit.drawing.revision} current /> : null}
+                </View>
+              </Card>
+            ))
+          )}
+          {results.capped ? <Muted>{searchCapLine(results.hits.length, results.total)}</Muted> : null}
+        </View>
+      ) : (
+        <>
       {(() => {
         const unseenLine = manage && seenSummary ? siteUnseenLine(seenSummary.not_seen_by_everyone) : null;
         const line = [site.address_line, formatWhen(site.updated_at), unseenLine].filter(Boolean).join(' · ');
@@ -296,6 +326,8 @@ export default function DrawingsScreen() {
         variant={outOfDate ? 'secondary' : 'primary'}
         onPress={() => void onDownload()}
       />
+        </>
+      )}
     </Screen>
   );
 }

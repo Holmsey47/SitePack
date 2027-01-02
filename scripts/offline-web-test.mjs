@@ -430,8 +430,8 @@ async function runBrowser(browserType, name) {
   await page.screenshot({ path: `/opt/cursor/artifacts/offline_${name}_folder.png` });
   await page.getByRole('button', { name: 'Back' }).click();
   await page.getByRole('button', { name: 'Back' }).click();
-  await page.getByRole('button', { name: 'Back' }).click();
   await page.getByPlaceholder('Search drawings').waitFor();
+  await page.getByText('Set out plans').waitFor();
 
   await page.getByPlaceholder('Search drawings').fill('first floor');
   await page.getByText('First floor plan').click();
@@ -439,12 +439,16 @@ async function runBrowser(browserType, name) {
   await page.screenshot({ path: `/opt/cursor/artifacts/offline_${name}_search.png` });
   await page.getByRole('button', { name: 'Back' }).click();
   await page.getByPlaceholder('Search drawings').fill('');
+  await page.getByText('Set out plans').waitFor();
 
+  await page.getByRole('button', { name: 'Back' }).click();
   await page.getByRole('button', { name: 'Latest drawings' }).click();
   await page.getByText('First floor plan').click();
   await assertSheet(page, `${name} latest`);
   await page.getByRole('button', { name: 'Back' }).click();
-  await page.getByPlaceholder('Search drawings').waitFor();
+  if (await page.getByPlaceholder('Search drawings').count()) {
+    throw new Error(`${name}: Job home still shows Search drawings`);
+  }
 
   await page.getByText('Drawings', { exact: true }).click();
   await page.getByText('Set out plans').waitFor();
@@ -458,8 +462,12 @@ async function runBrowser(browserType, name) {
 
   await page.goto(`${origin}/sites/${SITE}`, { waitUntil: 'domcontentloaded' });
   await page.getByText('Oakfield School').waitFor({ timeout: 20000 });
+  if (await page.getByPlaceholder('Search drawings').count()) {
+    throw new Error(`${name}: Job home still shows Search drawings after reload`);
+  }
+  await page.getByText('Drawings', { exact: true }).click();
   await page.getByPlaceholder('Search drawings').fill('ground floor');
-  await page.getByText('Ground floor plan').click();
+  await page.getByRole('button', { name: /Ground floor plan A-101/ }).click();
   await assertSheet(page, `${name} reload`);
   await page.screenshot({ path: `/opt/cursor/artifacts/offline_${name}_reload.png` });
   await context.close();

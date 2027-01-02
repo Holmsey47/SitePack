@@ -56,10 +56,11 @@ test('a dummy owner or site-manager tile is hidden for an operative', () => {
   );
 });
 
-test('job home has search and tiles, and no bottom bar', () => {
+test('job home has tiles and no search, and Drawings owns search', () => {
   const home = fs.readFileSync('app/(app)/sites/[siteId]/index.tsx', 'utf8');
   const drawings = fs.readFileSync('app/(app)/sites/[siteId]/drawings.tsx', 'utf8');
-  assert.match(home, /Search drawings/);
+  assert.equal(home.includes('Search drawings'), false);
+  assert.equal(home.includes('SearchField'), false);
   assert.match(home, /JobTiles/);
   assert.match(home, /visibleJobTiles/);
   assert.equal(home.includes('SiteBar'), false);
@@ -68,7 +69,10 @@ test('job home has search and tiles, and no bottom bar', () => {
   assert.match(home, /PeoplePill/);
   assert.match(drawings, /packFolders/);
   assert.equal(drawings.includes('textStyle.display'), false);
-  assert.match(home, /RevBadge/);
+  assert.match(drawings, /Search drawings/);
+  assert.match(drawings, /searchCurrentDrawings/);
+  assert.match(drawings, /searching && results/);
+  assert.match(drawings, /RevBadge/);
   assert.match(home, /LatestDrawings/);
   assert.match(home, /recentCurrentDrawings/);
   assert.equal(home.includes('Recent drawings'), false);

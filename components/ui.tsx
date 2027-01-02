@@ -154,7 +154,7 @@ export function SearchField({
         autoCapitalize="none"
         autoCorrect={false}
         accessibilityLabel={placeholder}
-        style={[styles.input, { width: '100%', minHeight: hit.secondary, paddingRight: 48 }]}
+        style={[styles.input, { width: '100%', minHeight: 56, paddingRight: 48 }]}
       />
       {value.length > 0 ? (
         <Pressable
