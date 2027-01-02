@@ -492,9 +492,9 @@ async function runBrowser(browserType, name) {
   const shared = await page.evaluate(() => Boolean(window.__sitepackShare?.shared));
   if (!download && !shared) throw new Error(`${name}: Share / Save to phone did not download or share`);
   if (download) {
-    const filename = download.suggestedFilename();
-    if (!filename.includes('Ground floor plan') || !filename.includes('Rev C')) {
-      throw new Error(`${name}: share download name was ${filename}`);
+    const filename = download.suggestedFilename().replaceAll('_', ' ');
+    if (!filename.includes('Ground floor plan') || !filename.includes('A-101') || !filename.includes('Rev C')) {
+      throw new Error(`${name}: share download name was ${download.suggestedFilename()}`);
     }
   }
   await page.screenshot({ path: `/opt/cursor/artifacts/offline_${name}_reload.png` });
