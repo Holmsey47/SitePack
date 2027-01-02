@@ -32,6 +32,9 @@ export function sheetViewHtml(pdfBase64: string, librarySource: string, workerSo
 <script>${workerSource}</script>
 <script>${librarySource}</script>
 <script>
+if (typeof pdfjsLib !== 'undefined') pdfjsLib.disableWorker = true;
+</script>
+<script>
 function bytes(b64) {
   const raw = atob(b64);
   const out = new Uint8Array(raw.length);

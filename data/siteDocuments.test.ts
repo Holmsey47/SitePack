@@ -205,12 +205,13 @@ test('a PDF under 20MB is accepted and anything else is refused', () => {
 
 test('the site page opens Induction and RAMS, and the migration keeps writes with the owner', () => {
   const site = fs.readFileSync('app/(app)/sites/[siteId]/index.tsx', 'utf8');
+  const tiles = fs.readFileSync('data/jobHome.ts', 'utf8');
   const list = fs.readFileSync('app/(app)/sites/[siteId]/documents/index.tsx', 'utf8');
   const upload = fs.readFileSync('app/(app)/sites/[siteId]/documents/new.tsx', 'utf8');
   const detail = fs.readFileSync('app/(app)/sites/[siteId]/documents/[documentId].tsx', 'utf8');
   const migration = fs.readFileSync('supabase/migrations/20261027120000_site_documents.sql', 'utf8');
 
-  assert.match(site, /Induction & RAMS/);
+  assert.match(tiles, /Induction & RAMS/);
   assert.match(site, /numberOfLines=\{2\}/);
   assert.match(site, /headerTitle: \(\) => null/);
   assert.match(site, /minHeight=\{48\}/);

@@ -40,7 +40,7 @@ export default function LoginScreen() {
   }
 
   return (
-    <Screen>
+    <Screen narrow>
       <View style={{ gap: space.md, paddingTop: space.xl, alignItems: 'flex-start' }}>
         <LogoSlot size={logo.welcome} />
         <Title>Sign in</Title>

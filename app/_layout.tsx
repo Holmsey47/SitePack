@@ -50,6 +50,14 @@ function Gate() {
   }, [fontsReady, ready]);
 
   useEffect(() => {
+    if (Platform.OS !== 'web' || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+    void import('@/lib/pdfjsCache')
+      .then((mod) => mod.cachePdfjsAssets())
+      .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined' || typeof document.querySelector !== 'function') return;
     if (!document.head) return;
     let meta = document.querySelector('meta[name="referrer"]');

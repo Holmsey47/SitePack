@@ -34,8 +34,9 @@ import { clearNoticesAfterOpen, currentRevisionAfter, flushQueuedDrawingSeen, op
 import { drawingFooterLine, formatSheetDay, formatUkDateTime } from '@/lib/format';
 import { deviceIsOnline } from '@/lib/variationQueue';
 import { localDrawingUri, readCachedSites, readPackMeta } from '@/lib/offline';
+import { readOfflineDrawing } from '@/lib/siteDrawings';
 import { drawingCopyIsStale } from '@/lib/offlinePack';
-import { saveSheet } from '@/lib/saveSheet';
+import { shareOpenDrawing } from '@/lib/saveSheet';
 import { hit, space, textStyle, theme } from '@/lib/theme';
 import { Text } from '@/src/theme/text';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
@@ -77,6 +78,23 @@ export default function DrawingViewerScreen() {
       setError('');
       const meta = readPackMeta(siteId);
       const cached = meta?.items.find((item) => item.drawingId === drawingId) ?? null;
+      const saved = readOfflineDrawing(siteId, drawingId);
+      const online = await deviceIsOnline();
+      const localFirst = await localDrawingUri(siteId, drawingId);
+      if (cancelled) return;
+      const openSaved = () => {
+        if (!localFirst) return false;
+        if (saved) setDrawing(saved);
+        if (cached) setCachedItem(cached);
+        setUri(localFirst);
+        setError('');
+        return true;
+      };
+      if (!online) {
+        if (openSaved()) return;
+        setError('No signal. This will show when you’re back online.');
+        return;
+      }
       try {
         const row = await repo.getDrawing(drawingId);
         if (cancelled) return;
@@ -85,19 +103,20 @@ export default function DrawingViewerScreen() {
           setError('Drawing not found.');
           return;
         }
-        const local = await localDrawingUri(siteId, drawingId);
+        const local = localFirst ?? (await localDrawingUri(siteId, drawingId));
         if (cancelled) return;
-        const cachedRevision = cached?.revision;
+        const cachedRevision = cached?.revision ?? saved?.revision;
         if (local && cachedRevision === row.revision) {
           setUri(local);
           return;
         }
         setUri(await repo.getDrawingOpenUrl(row));
       } catch (err: unknown) {
-        const local = await localDrawingUri(siteId, drawingId);
+        const local = localFirst ?? (await localDrawingUri(siteId, drawingId));
         if (cancelled) return;
-        if (local && cached) {
-          setCachedItem(cached);
+        if (local) {
+          if (saved) setDrawing(saved);
+          if (cached) setCachedItem(cached);
           setUri(local);
           setError('');
           return;
@@ -115,12 +134,15 @@ export default function DrawingViewerScreen() {
   useEffect(() => {
     if (!drawingId) return;
     let cancelled = false;
-    repo
-      .myDrawingProof(drawingId)
-      .then((next) => {
-        if (!cancelled) setProof(next);
-      })
-      .catch(() => undefined);
+    void deviceIsOnline().then((online) => {
+      if (!online || cancelled) return;
+      repo
+        .myDrawingProof(drawingId)
+        .then((next) => {
+          if (!cancelled) setProof(next);
+        })
+        .catch(() => undefined);
+    });
     const queue = getDrawingSeenQueue();
     queue
       .list()
@@ -219,12 +241,15 @@ export default function DrawingViewerScreen() {
   useEffect(() => {
     if (!drawingId || !manage) return;
     let cancelled = false;
-    repo
-      .drawingSeenRoster(drawingId)
-      .then((next) => {
-        if (!cancelled) setRoster(next);
-      })
-      .catch(() => undefined);
+    void deviceIsOnline().then((online) => {
+      if (!online || cancelled) return;
+      repo
+        .drawingSeenRoster(drawingId)
+        .then((next) => {
+          if (!cancelled) setRoster(next);
+        })
+        .catch(() => undefined);
+    });
     return () => {
       cancelled = true;
     };
@@ -333,11 +358,17 @@ export default function DrawingViewerScreen() {
   }
 
   async function onSave() {
-    if (!uri || !drawing) return;
+    if (!uri) return;
+    const title = drawing?.title ?? cachedItem?.title;
+    if (!title) return;
     setSaving(true);
     setSaveError('');
     try {
-      await saveSheet(uri, `${drawing.title} Rev ${drawing.revision}.pdf`);
+      await shareOpenDrawing(uri, {
+        title,
+        sheet_number: drawing?.sheet_number ?? cachedItem?.sheetNumber ?? null,
+        revision: drawing?.revision ?? cachedItem?.revision ?? null,
+      });
     } catch {
       setSaveError('Could not save the sheet.');
     } finally {
@@ -502,6 +533,14 @@ export default function DrawingViewerScreen() {
         {error ? <Text style={{ color: theme.danger }}>{friendlyNetworkMessage(error)}</Text> : null}
         {error ? <Button label="Retry" variant="secondary" onPress={() => setRetrying((value) => !value)} /> : null}
         {saveError ? <Text style={{ color: theme.danger }}>{saveError}</Text> : null}
+        {uri ? (
+          <Button
+            label="Share / Save to phone"
+            minHeight={56}
+            loading={saving}
+            onPress={() => void onSave()}
+          />
+        ) : null}
         {statusLine && openSeen ? (
           <Pressable
             accessibilityRole="button"

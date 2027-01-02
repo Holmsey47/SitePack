@@ -316,6 +316,7 @@ test('already online does not refetch, and the open screens subscribe while focu
     'app/(app)/sites/[siteId]/snags/index.tsx',
     'app/(app)/sites/[siteId]/variations/index.tsx',
     'app/(app)/sites/[siteId]/index.tsx',
+    'app/(app)/sites/[siteId]/drawings.tsx',
     'app/(app)/sites/[siteId]/folder/[folder].tsx',
     'app/(app)/sites/[siteId]/new.tsx',
     'app/(app)/sites/[siteId]/not-seen/index.tsx',

@@ -183,4 +183,5 @@ test('the spa rewrite regex excludes assetlinks and still serves the app', () =>
   assert.equal(pattern.test('/reset/K7QM4XPR'), true);
   assert.equal(pattern.test('/'), true);
   assert.equal(pattern.test('/sites'), true);
+  assert.equal(pattern.test('/sw.js'), false);
 });

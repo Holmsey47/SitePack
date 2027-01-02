@@ -1,4 +1,4 @@
-import { displayFolder, displayLevel } from '../data/folders.ts';
+import { displayFolder, displayLevel, foldersMatch } from '../data/folders.ts';
 import type { Drawing } from '../data/types.ts';
 import {
   nextRevision,
@@ -64,7 +64,7 @@ function identityKey(title: string, sheetNumber: string): string {
 
 function inScope(drawing: Drawing, scope: MatchScope): boolean {
   return (
-    displayFolder(drawing.folder) === displayFolder(scope.folder) &&
+    foldersMatch(drawing.folder, scope.folder) &&
     displayLevel(drawing.level) === displayLevel(scope.level)
   );
 }

@@ -68,7 +68,7 @@ export function JoinScreen({ routeCode }: { routeCode?: string }) {
   }
 
   return (
-    <Screen>
+    <Screen narrow>
       <LogoSlot size={logo.welcome} />
       <Title>Join a site</Title>
       <Muted>Enter the code from your message. You’ll set a username and password.</Muted>

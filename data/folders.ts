@@ -31,6 +31,27 @@ export function displayFolder(folder: string | null | undefined): string {
   return trimmed.length > 0 ? trimmed : OTHER_FOLDER;
 }
 
+/** Case-folded folder key. Stored spelling is unchanged. */
+export function folderKey(folder: string | null | undefined): string {
+  return displayFolder(folder).toLocaleLowerCase();
+}
+
+export function foldersMatch(a: string | null | undefined, b: string | null | undefined): boolean {
+  return folderKey(a) === folderKey(b);
+}
+
+function mostCommonSpelling(counts: Map<string, number>, firstSeen: string): string {
+  let best = firstSeen;
+  let bestCount = counts.get(firstSeen) ?? 0;
+  for (const [spelling, count] of counts) {
+    if (count > bestCount) {
+      best = spelling;
+      bestCount = count;
+    }
+  }
+  return best;
+}
+
 /**
  * Folder stored on a new or replaced sheet.
  * Null means "not sent": copy the previous current row, or Other when there is none.
@@ -104,24 +125,40 @@ export type FolderSummary = {
   archive: boolean;
 };
 
-/** Every folder that has any sheet. Archive folders are not dropped. */
+/** Every folder that has any sheet. Case variants merge. Archive folders are not dropped. */
 export function packFolders(drawings: Drawing[]): FolderSummary[] {
-  const counts = new Map<string, { currentCount: number; supersededCount: number }>();
+  const groups = new Map<
+    string,
+    { spellings: Map<string, number>; firstSeen: string; currentCount: number; supersededCount: number }
+  >();
   for (const drawing of drawings) {
-    const name = displayFolder(drawing.folder);
-    const group = counts.get(name) ?? { currentCount: 0, supersededCount: 0 };
+    const spelling = displayFolder(drawing.folder);
+    const key = spelling.toLocaleLowerCase();
+    const group = groups.get(key) ?? {
+      spellings: new Map<string, number>(),
+      firstSeen: spelling,
+      currentCount: 0,
+      supersededCount: 0,
+    };
+    group.spellings.set(spelling, (group.spellings.get(spelling) ?? 0) + 1);
     if (drawing.is_current) group.currentCount += 1;
     else group.supersededCount += 1;
-    counts.set(name, group);
+    groups.set(key, group);
   }
-  return [...counts.entries()]
-    .map(([name, group]) => ({
-      name,
+  return [...groups.values()]
+    .map((group) => ({
+      name: mostCommonSpelling(group.spellings, group.firstSeen),
       currentCount: group.currentCount,
       supersededCount: group.supersededCount,
       archive: group.currentCount === 0,
     }))
     .sort((a, b) => compareFolderNames(a.name, b.name));
+}
+
+/** Display name for a folder after case variants are merged. */
+export function mergedFolderName(drawings: readonly Drawing[], folder: string | null | undefined): string {
+  const key = folderKey(folder);
+  return packFolders([...drawings]).find((row) => folderKey(row.name) === key)?.name ?? displayFolder(folder);
 }
 
 function bySheet(a: Drawing, b: Drawing): number {
@@ -132,8 +169,7 @@ export function drawingsInFolder(
   drawings: Drawing[],
   folder: string
 ): { current: Drawing[]; superseded: Drawing[] } {
-  const name = displayFolder(folder);
-  const rows = drawings.filter((drawing) => displayFolder(drawing.folder) === name);
+  const rows = drawings.filter((drawing) => foldersMatch(drawing.folder, folder));
   return {
     current: rows.filter((drawing) => drawing.is_current).sort(bySheet),
     superseded: rows.filter((drawing) => !drawing.is_current).sort(bySheet),

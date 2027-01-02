@@ -52,7 +52,7 @@ export function ResetScreen({ routeCode }: { routeCode?: string }) {
 
   if (done) {
     return (
-      <Screen>
+      <Screen narrow>
         <Title>Password saved</Title>
         <Muted>Sign in with your username and the new password.</Muted>
         <Button label="Sign in" onPress={() => router.replace('/login')} />
@@ -61,7 +61,7 @@ export function ResetScreen({ routeCode }: { routeCode?: string }) {
   }
 
   return (
-    <Screen>
+    <Screen narrow>
       <LogoSlot size={logo.welcome} />
       <Title>New password</Title>
       <Muted>Type the reset code your manager sent. It lasts 30 minutes and works once.</Muted>

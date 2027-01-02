@@ -223,6 +223,57 @@ function fixtureSheetPage(drawingId: string): PdfPage | undefined {
   return drawingId === IDS.a1 ? A1_LANDSCAPE : undefined;
 }
 
+const PACK_FOLDERS = ['Set out plans', 'Ceilings', 'Partitions', 'M&E', 'Elevations', 'Sections', 'Site layout'] as const;
+
+/** About 400 current sheets on the warehouse, plus a few superseded, for folder and search QA. */
+function warehousePackSheets(): Drawing[] {
+  const rows: Drawing[] = [];
+  const stamp = '2026-10-02T09:00:00.000Z';
+  for (let index = 0; index < 400; index += 1) {
+    const folder = PACK_FOLDERS[index % PACK_FOLDERS.length] ?? 'Other';
+    const id = `99999999-9999-9999-9999-${String(100000000000 + index).slice(-12)}`;
+    const searchHit = index === 0;
+    const ceilHit = index === 1;
+    rows.push({
+      id,
+      site_id: IDS.warehouse,
+      title: searchHit ? 'Level 2 Plan' : ceilHit ? 'Level 2 Ceilings' : `${folder} sheet ${index + 1}`,
+      sheet_number: searchHit ? 'A-101' : ceilHit ? 'C-201' : `W-${String(index + 1).padStart(3, '0')}`,
+      revision: searchHit || ceilHit ? 'D' : 'A',
+      dated: '2026-10-02',
+      folder,
+      level: searchHit || ceilHit ? 'L2' : null,
+      is_current: true,
+      supersedes_id: null,
+      storage_path: `${IDS.company}/${IDS.warehouse}/${id}.pdf`,
+      file_size_bytes: 4000,
+      content_type: 'application/pdf',
+      uploaded_by: IDS.cm,
+      created_at: stamp,
+      updated_at: stamp,
+    });
+  }
+  rows.push({
+    id: '99999999-9999-9999-9999-000000000401',
+    site_id: IDS.warehouse,
+    title: 'Level 2 Plan',
+    sheet_number: 'A-101',
+    revision: 'C',
+    dated: '2026-09-01',
+    folder: 'Set out plans',
+    level: 'L2',
+    is_current: false,
+    supersedes_id: null,
+    storage_path: `${IDS.company}/${IDS.warehouse}/99999999-9999-9999-9999-000000000401.pdf`,
+    file_size_bytes: 3900,
+    content_type: 'application/pdf',
+    uploaded_by: IDS.cm,
+    created_at: '2026-09-01T09:00:00.000Z',
+    updated_at: stamp,
+  });
+  return rows;
+}
+
 /** Four current set-out sheets so fixture mode can show the level filter. */
 function setOutSheets(): Drawing[] {
   const rows: Array<{ id: string; title: string; sheet: string; level: string }> = [
@@ -459,6 +510,7 @@ function seed(): Store {
       updated_at: '2026-09-12T09:00:00.000Z',
     },
     ...setOutSheets(),
+    ...warehousePackSheets(),
     {
       id: IDS.a1,
       site_id: IDS.oak,

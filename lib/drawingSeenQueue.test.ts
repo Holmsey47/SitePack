@@ -229,7 +229,7 @@ test('a wiped seen queue is not sent for the next signed-in user', async () => {
   assert.match(offline, /export async function deleteAllDrawingCaches[\s\S]*forgetSessionCache\(session, clearLocalMetadata\)/);
   assert.match(offline, /export async function adoptCacheOwner[\s\S]*clearLocalMetadata\(\)/);
   const auth = fs.readFileSync('context/AuthContext.tsx', 'utf8');
-  assert.match(auth, /async function bindCache\(userId: string \| null\) \{[\s\S]*deleteAllDrawingCaches/);
+  assert.match(auth, /async function bindCache\(userId: string \| null, companyId = ''\) \{[\s\S]*deleteAllDrawingCaches/);
   assert.match(auth, /if \(!live\) \{[\s\S]*bindCache\(null\)/);
   assert.match(auth, /signOut: async \(\) => \{[\s\S]*bindCache\(null\)/);
 });

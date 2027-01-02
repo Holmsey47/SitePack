@@ -11,7 +11,7 @@ import { repo } from '@/data/index';
 import { newId } from '@/data/newId';
 import type { Drawing } from '@/data/types';
 import { collectDrawingQueue, ZipDrawingError, type IncomingDrawingFile } from '@/lib/bulkDrawingCollect';
-import { type QueuedDrawingFile } from '@/lib/bulkDrawingParser';
+import { skippedFilesNote, type QueuedDrawingFile } from '@/lib/bulkDrawingParser';
 import {
   batchHasBlockingIssues,
   crossFolderPrompt,
@@ -95,7 +95,7 @@ export function BulkUploadPanel({
   const [dated, setDated] = useState(new Date().toISOString().slice(0, 10));
   const [rows, setRows] = useState<ReviewRow[]>([]);
   const [confirmed, setConfirmed] = useState<Record<string, string>>({});
-  const [skippedNote, setSkippedNote] = useState('');
+  const [skippedCount, setSkippedCount] = useState(0);
   const [error, setError] = useState('');
   const [progress, setProgress] = useState('');
   const [uploading, setUploading] = useState(false);
@@ -131,7 +131,7 @@ export function BulkUploadPanel({
       const drawings = await repo.listDrawings(siteId);
       setCurrentDrawings(drawings);
       const collected = collectDrawingQueue(incoming);
-      setSkippedNote(collected.skippedNote);
+      setSkippedCount(collected.skipped.length);
       setConfirmed({});
       setRows(rematch(collected.files, drawings, {}));
       if (collected.files.length === 0) setError('No PDFs found in that selection.');
@@ -358,7 +358,7 @@ export function BulkUploadPanel({
         ) : null}
       </BulkDropzone>
 
-      {skippedNote ? <Muted>{skippedNote}</Muted> : null}
+      {rows.length > 0 || skippedCount > 0 ? <Muted>{skippedFilesNote(rows.length, skippedCount)}</Muted> : null}
       {progress ? (
         <View
           accessibilityRole="progressbar"
@@ -392,7 +392,7 @@ export function BulkUploadPanel({
           <Field label="Revision" value={row.revision} onChangeText={(value) => updateRow(row.id, { revision: value })} placeholder="Required" />
           {row.needsRevision && (row.status === 'ready' || row.status === 'failed') ? (
             <Text style={[textStyle.bodyStrong, { color: theme.danger }]}>Needs a revision</Text>
-          ) : row.replacesRevision ? (
+          ) : row.replacesRevision && (row.status === 'ready' || row.status === 'failed') ? (
             <Text style={[textStyle.bodyStrong, { color: theme.current }]}>Replaces Rev {row.replacesRevision}</Text>
           ) : (
             <Text

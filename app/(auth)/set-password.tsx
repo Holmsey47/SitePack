@@ -46,7 +46,7 @@ export default function SetPasswordScreen() {
   }
 
   return (
-    <Screen>
+    <Screen narrow>
       <View style={{ gap: 8, paddingTop: 24 }}>
         <Title>Set your password</Title>
         {accountName ? (

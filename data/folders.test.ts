@@ -125,6 +125,20 @@ test('moving the new current sheet leaves the old folder as an archive', () => {
   );
 });
 
+test('folder list merges case variants and keeps the most common spelling', () => {
+  const rows = [
+    drawing({ id: '1', title: 'A', is_current: true, folder: 'Architectural' }),
+    drawing({ id: '2', title: 'B', is_current: true, folder: 'Architectural' }),
+    drawing({ id: '3', title: 'C', is_current: true, folder: 'architectural' }),
+  ];
+  const folders = packFolders(rows);
+  assert.equal(folders.length, 1);
+  assert.equal(folders[0]?.name, 'Architectural');
+  assert.equal(folders[0]?.currentCount, 3);
+  assert.equal(drawingsInFolder(rows, 'architectural').current.length, 3);
+  assert.equal(drawingsInFolder(rows, 'ARCHITECTURAL').current.length, 3);
+});
+
 test('folder order puts type presets first and Other last', () => {
   assert.ok(compareFolderNames('Set out plans', 'Ceilings') < 0);
   assert.ok(compareFolderNames('Elevations', 'Basement') < 0);

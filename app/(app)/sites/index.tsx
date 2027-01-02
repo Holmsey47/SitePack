@@ -15,7 +15,8 @@ import { canManageSite } from '@/data/repo';
 import { badgeReadIsCurrent } from '@/data/siteListSeen';
 import type { HomeSite, PulseRow } from '@/data/types';
 import { workingRows } from '@/data/walk';
-import { cacheAssignedSites, readCachedSites, readPackMeta } from '@/lib/offline';
+import { cacheAssignedSites, cachePulseSites, readCachedPulseSites, readCachedSites, readPackMeta } from '@/lib/offline';
+import { withTimeout } from '@/lib/requestTimeout';
 import { packIsStale } from '@/lib/offlinePack';
 import { syncAssignedPacks } from '@/lib/syncPacks';
 import { confirmQueued, SAVED_ON_PHONE, type QueuedSeen, type SeenNotice } from '@/lib/drawingSeenQueue';
@@ -33,7 +34,7 @@ export default function SitesScreen() {
   const { person, acknowledgePasswordReset, refresh } = useAuth();
   const router = useRouter();
   const manager = person != null && canManageSite(person.role);
-  const [rows, setRows] = useState<PulseRow[]>([]);
+  const [rows, setRows] = useState<PulseRow[]>(() => readCachedPulseSites<PulseRow>());
   const [mine, setMine] = useState<HomeSite[]>(readCachedSites());
   const [query, setQuery] = useState('');
   const [staleOnly, setStaleOnly] = useState(false);
@@ -54,8 +55,7 @@ export default function SitesScreen() {
       if (!person) return;
       let active = true;
       if (person.role === 'operative') {
-        repo
-          .listAssignedSites()
+        withTimeout(repo.listAssignedSites())
           .then((next) => {
             if (!active) return;
             setMine(next);
@@ -65,22 +65,36 @@ export default function SitesScreen() {
           })
           .catch(() => {
             if (!active) return;
+            const cached = readCachedSites();
+            if (cached.length > 0) {
+              setMine(cached);
+              setLoaded(true);
+              setError('');
+              return;
+            }
             setError('Could not load sites.');
           });
         return () => {
           active = false;
         };
       }
-      repo
-        .companySitesPulse()
+      withTimeout(repo.companySitesPulse())
         .then((next) => {
           if (!active) return;
           setRows(next);
+          cachePulseSites(next);
           setLoaded(true);
           setError('');
         })
         .catch(() => {
           if (!active) return;
+          const cached = readCachedPulseSites<PulseRow>();
+          if (cached.length > 0) {
+            setRows(cached);
+            setLoaded(true);
+            setError('');
+            return;
+          }
           setError('Could not load sites.');
         });
       return () => {

@@ -101,6 +101,13 @@ test('revision tokens anywhere in the name are stripped from the title', () => {
   assert.equal(sheetR.title, 'Ground Floor GA');
 });
 
+test('a sheet number after the title is kept apart from the title', () => {
+  const parsed = parseDrawingFileName('Level 2 Plan A-101 Rev D.pdf');
+  assert.equal(parsed.sheetNumber, 'A-101');
+  assert.equal(parsed.title, 'Level 2 Plan');
+  assert.equal(parsed.revision, 'D');
+});
+
 test('a leading sheet number is kept apart from the title', () => {
   const parsed = parseDrawingFileName('A-101 Ground Floor GA Rev A.pdf');
   assert.equal(parsed.sheetNumber, 'A-101');
@@ -166,6 +173,23 @@ test('sheet number matches even when the stored title differs in case', () => {
   assert.equal(matched[0]?.replacesRevision, 'B');
 });
 
+test('folder matching for auto-supersede ignores case', () => {
+  const queued = buildDrawingQueue([{ path: 'Ground Floor GA Rev B.pdf', bytes: PDF }]).files;
+  const matched = matchQueuedDrawings(
+    queued,
+    [drawing({ id: 'old', title: 'Ground Floor GA', revision: 'A', folder: 'Architectural' })],
+    { folder: 'architectural', level: '' },
+  );
+  assert.equal(matched[0]?.replaceDrawingId, 'old');
+  const cross = matchQueuedDrawings(
+    queued,
+    [drawing({ id: 'other', title: 'Ground Floor GA', revision: 'A', folder: 'Architectural' })],
+    { folder: 'Ceilings', level: '' },
+  );
+  assert.equal(cross[0]?.replaceDrawingId, null);
+  assert.equal(cross[0]?.crossFolder?.folder, 'Architectural');
+});
+
 test('a sheet in another folder is not auto-superseded', () => {
   const queued = buildDrawingQueue([{ path: 'A-101 Level 2 Plan Rev D.pdf', bytes: PDF }]).files;
   const matched = matchQueuedDrawings(
@@ -211,6 +235,8 @@ test('Needs a revision is rendered once on a bulk upload row', () => {
   assert.equal(hits.length, 1);
   assert.match(bulk, /crossFolderPrompt/);
   assert.match(bulk, /showCrossFolderPrompt/);
+  assert.match(bulk, /row\.status === 'ready' \|\| row\.status === 'failed'/);
+  assert.match(bulk, /skippedFilesNote\(rows\.length, skippedCount\)/);
 });
 
 test('an explicit tap replaces the cross-folder sheet', () => {

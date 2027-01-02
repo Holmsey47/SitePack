@@ -101,6 +101,8 @@ test('phone walk copy and ids', () => {
   const pack = fs.readFileSync('app/(app)/sites/[siteId]/index.tsx', 'utf8');
   assert.match(pack, /Could not load the pack\./);
   assert.match(pack, /This site is not assigned to you\./);
+  const drawings = fs.readFileSync('app/(app)/sites/[siteId]/drawings.tsx', 'utf8');
+  assert.match(drawings, /Could not load the pack\./);
   const request = fs.readFileSync('app/(app)/requests/[requestId].tsx', 'utf8');
   assert.match(request, /label="Attach drawing \/ upload" variant="secondary"/);
   assert.match(request, /Could not load the request\./);

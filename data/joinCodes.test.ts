@@ -214,7 +214,7 @@ test('the migration locks the code, hides the hash, and does not commit a pepper
   const vercelText = fs.readFileSync(new URL('../vercel.json', import.meta.url), 'utf8');
   const vercelJson = JSON.parse(vercelText);
   const spa = vercelJson.rewrites.find((rule) => rule.destination === '/index.html');
-  assert.equal(spa.source, '/((?!\\.well-known/|manifest\\.webmanifest$|apple-touch-icon\\.png$|icons/).*)');
+  assert.equal(spa.source, '/((?!\\.well-known/|manifest\\.webmanifest$|apple-touch-icon\\.png$|icons/|sw\\.js$).*)');
   assert.equal(vercelJson.rewrites.some((rule) => rule.source === '/(.*)'), false);
   assert.match(vercelText, /\/assets\/node_modules\/\(\.\*\)/);
   assert.match(vercelText, /\/assets\/vendor_modules\/\$1/);

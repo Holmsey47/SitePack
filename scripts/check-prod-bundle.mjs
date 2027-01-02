@@ -53,7 +53,7 @@ if (!fs.existsSync(vercelPath)) {
 const vercel = JSON.parse(fs.readFileSync(vercelPath, 'utf8'));
 const rewrites = Array.isArray(vercel.rewrites) ? vercel.rewrites : [];
 const headers = Array.isArray(vercel.headers) ? vercel.headers : [];
-const spaSource = '/((?!\\.well-known/|manifest\\.webmanifest$|apple-touch-icon\\.png$|icons/).*)';
+const spaSource = '/((?!\\.well-known/|manifest\\.webmanifest$|apple-touch-icon\\.png$|icons/|sw\\.js$).*)';
 const hasVendor = rewrites.some(
   (rule) => rule.source === '/assets/node_modules/(.*)' && rule.destination === '/assets/vendor_modules/$1'
 );
@@ -155,6 +155,29 @@ const secretHits = scanDirectory(root);
 if (secretHits.length > 0) {
   console.error('JS bundle contains a secret or a seed login:');
   for (const hit of secretHits) console.error(hit);
+  process.exit(1);
+}
+
+const swPath = path.join(root, 'sw.js');
+if (!fs.existsSync(swPath)) {
+  console.error('dist/sw.js is missing.');
+  process.exit(1);
+}
+const swText = fs.readFileSync(swPath, 'utf8');
+const precacheMatch = swText.match(/const PRECACHE = (\[.*?\]);/);
+if (!precacheMatch) {
+  console.error('dist/sw.js is missing its precache list.');
+  process.exit(1);
+}
+const precache = JSON.parse(precacheMatch[1]);
+const missingPrecache = precache.filter((entry) => !fs.existsSync(path.join(root, entry.replace(/^\//, ''))));
+if (missingPrecache.length > 0 || precache.some((entry) => entry.includes('/assets/node_modules/'))) {
+  console.error('Service worker precache names a file that is not in the final dist:');
+  for (const entry of missingPrecache) console.error(entry);
+  process.exit(1);
+}
+if (!precache.includes('/index.html') || !precache.some((entry) => /\/_expo\/static\/js\/web\/entry-.*\.js$/.test(entry))) {
+  console.error('Service worker precache must include index.html and the entry bundle.');
   process.exit(1);
 }
 

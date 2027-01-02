@@ -4,6 +4,7 @@ import { repo } from '@/data/index';
 import { canManageSite } from '@/data/repo';
 import type { SiteAssignment } from '@/data/types';
 import { assignmentRank, contactLine, occupationLine, personLabel, sitePeopleOwnerName, visibleSiteOwner } from '@/data/walk';
+import { cacheSitePeople, readCachedSitePeople } from '@/lib/offline';
 import { textStyle } from '@/lib/theme';
 import { Text } from '@/src/theme/text';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
@@ -21,10 +22,18 @@ export default function SitePeopleScreen() {
 
   const load = useCallback(async () => {
     if (!siteId) return;
-    const [next, label] = await Promise.all([repo.listAssignments(siteId), repo.companyOwnerLabel()]);
-    setRows(next);
-    setOwnerLabel(label);
-    setError('');
+    try {
+      const [next, label] = await Promise.all([repo.listAssignments(siteId), repo.companyOwnerLabel()]);
+      setRows(next);
+      setOwnerLabel(label);
+      cacheSitePeople(siteId, next);
+      setError('');
+    } catch (err) {
+      const cached = readCachedSitePeople<SiteAssignment>(siteId);
+      if (!cached) throw err;
+      setRows(cached);
+      setError('');
+    }
   }, [siteId]);
 
   useFocusEffect(
