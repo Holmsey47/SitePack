@@ -43,6 +43,12 @@ jobs:
       - name: Production bundle and dist/vercel.json
         run: node scripts/check-prod-bundle.mjs
 
+      - name: Install Playwright Chromium and WebKit
+        run: npx --no-install playwright-core install --with-deps chromium webkit
+
+      - name: Offline web drawings
+        run: node scripts/offline-web-test.mjs
+
   android-app-links:
     name: android app links manifest
     runs-on: ubuntu-latest

@@ -57,6 +57,11 @@ test('pdf.js cache keys are fixed and the viewer reads them before the network',
   assert.match(pdfjs, /https:\/\/sitepack\.cache\/offline\/pdfjs\/pdf\.worker\.min\.pdfjs/);
   const sheet = fs.readFileSync('lib/sheetDocument.ts', 'utf8');
   assert.match(sheet, /loadPdfjsSource/);
+  assert.match(sheet, /sitepack\.cache/);
+  assert.match(sheet, /uri\.startsWith\('blob:'\)/);
+  assert.doesNotMatch(sheet, /fetch\(uri\)[\s\S]*blob:/);
+  const offlineRead = fs.readFileSync('lib/offline.ts', 'utf8');
+  assert.equal(offlineRead.includes('createObjectURL'), false);
   const offline = fs.readFileSync('lib/offline.ts', 'utf8');
   assert.match(offline, /cachePdfjsAssets/);
   const viewer = fs.readFileSync('app/(app)/sites/[siteId]/drawing/[drawingId].tsx', 'utf8');

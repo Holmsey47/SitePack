@@ -9,8 +9,17 @@ function isDeviceFile(uri: string): boolean {
   return uri.startsWith('file:') || uri.startsWith('content:');
 }
 
+async function cachedDrawingBytes(uri: string): Promise<Uint8Array> {
+  const cache = await caches.open('sitepack-drawings');
+  const hit = (await cache.match(uri)) ?? (await cache.match(new Request(uri)));
+  if (!hit) throw new Error(SHEET_OPEN_ERROR);
+  return new Uint8Array(await hit.arrayBuffer());
+}
+
 async function pdfBase64(uri: string): Promise<string> {
   if (isDeviceFile(uri)) return new File(uri).base64();
+  if (uri.startsWith('blob:')) throw new Error(SHEET_OPEN_ERROR);
+  if (uri.startsWith('https://sitepack.cache/') || !uri.includes('://')) return bytesToBase64(await cachedDrawingBytes(uri));
   const response = await fetch(uri);
   if (!response.ok) throw new Error(SHEET_OPEN_ERROR);
   return bytesToBase64(new Uint8Array(await response.arrayBuffer()));

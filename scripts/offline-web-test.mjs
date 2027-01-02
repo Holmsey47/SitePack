@@ -332,6 +332,20 @@ async function signIn(page) {
   }
 }
 
+const consoleErrorsByPage = new WeakMap();
+
+function watchPage(page) {
+  const consoleErrors = [];
+  consoleErrorsByPage.set(page, consoleErrors);
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text());
+  });
+  page.on('requestfailed', (request) => {
+    consoleErrors.push(`${request.url()} ${request.failure()?.errorText ?? ''}`.trim());
+  });
+  page.on('pageerror', (error) => consoleErrors.push(error.message));
+}
+
 async function assertSheet(page, label) {
   const frame = page.frameLocator('iframe[title="drawing"]');
   try {
@@ -355,7 +369,7 @@ async function assertSheet(page, label) {
       };
     });
     await page.screenshot({ path: `/opt/cursor/artifacts/offline_fail_${label.replace(/\W+/g, '_')}.png` });
-    throw new Error(`${label}: canvas missing. Page text: ${text.slice(0, 300)} frame: ${frameText.slice(0, 200)} frames: ${frames.join(',')} cache: ${JSON.stringify(cacheInfo)}`);
+    throw new Error(`${label}: canvas missing. Page text: ${text.slice(0, 300)} frame: ${frameText.slice(0, 200)} frames: ${frames.join(',')} cache: ${JSON.stringify(cacheInfo)} console: ${(consoleErrorsByPage.get(page) ?? []).join(' | ')}`);
   }
   const text = await page.locator('body').innerText();
   const frameText = await frame.locator('body').innerText().catch(() => '');
@@ -385,6 +399,7 @@ async function runBrowser(browserType, name) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, ignoreHTTPSErrors: true });
   const page = await context.newPage();
   page.setDefaultTimeout(25000);
+  watchPage(page);
   mockOffline = false;
   const hitsBefore = mockHits;
   await signIn(page);
@@ -452,6 +467,7 @@ async function runBrowser(browserType, name) {
   const fresh = await browser.newContext({ viewport: { width: 390, height: 844 }, ignoreHTTPSErrors: true });
   const cold = await fresh.newPage();
   cold.setDefaultTimeout(25000);
+  watchPage(cold);
   mockOffline = false;
   const coldHits = mockHits;
   await signIn(cold);
@@ -465,9 +481,10 @@ async function runBrowser(browserType, name) {
   await cold.screenshot({ path: `/opt/cursor/artifacts/offline_${name}_never_opened.png` });
   await fresh.close();
   await browser.close();
-  console.log(`${name}: offline folder, search, latest, drawings, reload, and never-opened sheet passed`);
+  console.log(`${name} ${browser.version()}: offline folder, search, latest, drawings, reload, and never-opened sheet passed`);
 }
 
+console.log(`playwright-core ${JSON.parse(fs.readFileSync('node_modules/playwright-core/package.json', 'utf8')).version}`);
 const server = await startServer();
 const mock = await startMockSupabase();
 const proxy = await startProxy();

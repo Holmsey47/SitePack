@@ -11,10 +11,20 @@ function pdfName(filename: string): string {
 export async function saveSheet(uri: string, filename: string): Promise<void> {
   const name = pdfName(filename);
   if (Platform.OS === 'web') {
+    let href = uri;
+    let revoke = '';
+    if (uri.startsWith('https://sitepack.cache/')) {
+      const cache = await caches.open('sitepack-drawings');
+      const hit = (await cache.match(uri)) ?? (await cache.match(new Request(uri)));
+      if (!hit) throw new Error('Could not save the sheet.');
+      revoke = URL.createObjectURL(new Blob([await hit.arrayBuffer()], { type: 'application/pdf' }));
+      href = revoke;
+    }
     const anchor = document.createElement('a');
-    anchor.href = uri;
+    anchor.href = href;
     anchor.download = name;
     anchor.click();
+    if (revoke) URL.revokeObjectURL(revoke);
     return;
   }
   let local = uri;

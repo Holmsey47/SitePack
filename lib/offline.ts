@@ -483,24 +483,24 @@ export async function localDrawingUri(siteId: string, drawingId: string): Promis
       const matchSaved = async (revisionKey: string) => {
         const url = drawingCacheUrl(drawingId, revisionKey);
         // WebKit matches the URL string more reliably than a Request for this cache key.
-        return (await cache.match(url, matchOptions)) ?? (await cache.match(drawingCacheRequest(drawingId, revisionKey), matchOptions));
+        const hit = (await cache.match(url, matchOptions)) ?? (await cache.match(drawingCacheRequest(drawingId, revisionKey), matchOptions));
+        return hit ? url : null;
       };
-      let cached = revision ? await matchSaved(revision) : undefined;
-      if (!cached) {
+      let cachedUrl = revision ? await matchSaved(revision) : null;
+      if (!cachedUrl) {
         const listed = readCachedSiteDrawings(siteId)?.find((row) => row.id === drawingId);
-        if (listed?.revision) cached = await matchSaved(listed.revision);
+        if (listed?.revision) cachedUrl = await matchSaved(listed.revision);
       }
-      if (!cached) {
+      if (!cachedUrl) {
         try {
-          cached = await cache.match(drawingId, matchOptions);
+          const legacy = await cache.match(drawingId, matchOptions);
+          if (legacy) cachedUrl = drawingId;
         } catch {
-          cached = undefined;
+          cachedUrl = null;
         }
       }
-      if (!cached) return null;
-      const bytes = await cached.arrayBuffer();
-      const blob = new Blob([bytes], { type: 'application/pdf' });
-      return URL.createObjectURL(blob);
+      // Return the cache key, not a blob URL. WebKit can fail fetch() on blob: URLs.
+      return cachedUrl;
     } catch {
       return null;
     }
