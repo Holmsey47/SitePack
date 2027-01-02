@@ -1,6 +1,7 @@
-import { File, Paths } from 'expo-file-system';
+import { File } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
+import { removeShareCacheFile, shareCacheFile } from '@/lib/shareCacheFiles';
 import { shareDrawing } from '@/lib/shareDrawing';
 
 function copyBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
@@ -49,10 +50,14 @@ export async function saveSheet(uri: string, filename: string): Promise<void> {
   }
   let local = uri;
   if (uri.startsWith('http')) {
-    const downloaded = await File.downloadFileAsync(uri, new File(Paths.cache, name), { idempotent: true });
+    const downloaded = await File.downloadFileAsync(uri, shareCacheFile(name), { idempotent: true });
     local = downloaded.uri;
   }
-  await Sharing.shareAsync(local, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf' });
+  try {
+    await Sharing.shareAsync(local, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf' });
+  } finally {
+    if (uri.startsWith('http')) removeShareCacheFile(name);
+  }
 }
 
 /** Share or save the open drawing. Offline uses the cached bytes or the local file. */
@@ -70,12 +75,13 @@ export async function shareOpenDrawing(
     revision: drawing.revision,
     readCachedBytes: uri.startsWith('https://sitepack.cache/') ? cachedBytes : undefined,
     downloadNative: async (url, filename) => {
-      const downloaded = await File.downloadFileAsync(url, new File(Paths.cache, filename), { idempotent: true });
+      const downloaded = await File.downloadFileAsync(url, shareCacheFile(filename), { idempotent: true });
       return downloaded.uri;
     },
     shareNative: async (fileUri) => {
       await Sharing.shareAsync(fileUri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf' });
     },
+    removeNativeTemp: (filename) => removeShareCacheFile(filename),
     canShareFiles: (file) => {
       if (typeof navigator === 'undefined' || typeof navigator.canShare !== 'function') return false;
       const probe = new globalThis.File([new Uint8Array([37, 80, 68, 70])], file.name, { type: file.type });

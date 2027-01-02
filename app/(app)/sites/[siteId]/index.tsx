@@ -13,6 +13,7 @@ import { ARCHIVE_SITE_CONFIRM, RESTORE_SITE_CONFIRM } from '@/data/walk';
 import { useRefetchOnReconnect } from '@/hooks/useRefetchOnReconnect';
 import { refreshDrawingSeen } from '@/lib/drawingSeenSync';
 import { cacheSiteCounts, readCachedSiteCounts, readCachedSites, readPackMeta } from '@/lib/offline';
+import { withTimeout } from '@/lib/requestTimeout';
 import { friendlyNetworkMessage } from '@/lib/offlineCopy';
 import { loadSiteDrawings, readOfflineSiteDrawings } from '@/lib/siteDrawings';
 import { markSiteListSeen, pendingSiteListSaves, siteBarCounts } from '@/lib/siteListSeenSync';
@@ -70,7 +71,7 @@ export default function JobHomeScreen() {
   const load = useCallback(async () => {
     if (!siteId) return;
     try {
-      const nextSite = await repo.getSite(siteId);
+      const nextSite = await withTimeout(repo.getSite(siteId));
       setSite(nextSite);
     } catch {
       const cached = readCachedSites().find((row) => row.id === siteId) ?? null;

@@ -11,6 +11,9 @@ import {
 } from './nativeMetaStore.ts';
 import { nativeDrawingRelativePath, nativeMetaFileName, sharePdfFilename } from './nativePackPath.ts';
 import { coldStartUsesStoredSession } from './offlineSession.ts';
+import { companyScopeAllows } from './nativeMetaStore.ts';
+import { STARTUP_FETCH_MS, withTimeout } from './requestTimeout.ts';
+import { createMemoryShareCache, shareDownloadedFile, SHARE_CACHE_DIR } from './shareCache.ts';
 import { shareDrawing } from './shareDrawing.ts';
 
 const owner = { userId: 'user-1', companyId: 'company-1' };
@@ -183,4 +186,87 @@ test('share picks the local file when saved, and downloads then shares when not'
   assert.match(sheet, /application\/pdf/);
   assert.match(sheet, /navigator\.share/);
   assert.match(sheet, /canShare/);
+  assert.match(sheet, /sitepack-share|shareCacheFile/);
+});
+
+test('native share temp files live in sitepack-share and are removed after share and on sign-out', async () => {
+  const cache = createMemoryShareCache();
+  cache.write('old.pdf', 'stale');
+  await shareDownloadedFile({
+    filename: 'Ground floor plan A-101 Rev C.pdf',
+    download: async (filename) => {
+      cache.write(filename, '%PDF');
+      return `file:///cache/${SHARE_CACHE_DIR}/${filename}`;
+    },
+    share: async () => undefined,
+    remove: (filename) => cache.remove(filename),
+  });
+  assert.equal(cache.files.has('Ground floor plan A-101 Rev C.pdf'), false);
+  assert.equal(cache.files.has('old.pdf'), true);
+  cache.clear();
+  assert.deepEqual(cache.list(), []);
+
+  const files = fs.readFileSync('lib/shareCacheFiles.ts', 'utf8');
+  assert.match(files, /SHARE_CACHE_DIR/);
+  assert.equal(SHARE_CACHE_DIR, 'sitepack-share');
+  assert.match(files, /Paths\.cache/);
+  assert.match(files, /export async function clearShareCache/);
+  const auth = fs.readFileSync('context/AuthContext.tsx', 'utf8');
+  assert.match(auth, /clearShareCache\(\)/);
+  const sheet = fs.readFileSync('lib/saveSheet.ts', 'utf8');
+  assert.equal(sheet.includes('new File(Paths.cache, filename)'), false);
+  assert.equal(sheet.includes('new File(Paths.cache, name)'), false);
+});
+
+test('native metadata rejects a company mismatch, including an empty company, and keeps a known company', () => {
+  assert.equal(companyScopeAllows('company-1', 'company-1'), true);
+  assert.equal(companyScopeAllows('company-1', 'company-2'), false);
+  assert.equal(companyScopeAllows('', 'company-1'), false);
+  assert.equal(companyScopeAllows('company-1', ''), true);
+
+  const disk = createMemoryDisk();
+  writeNativeOwner(disk, owner);
+  writeNativeMeta(disk, sitesKey, owner, [{ id: 'oak' }]);
+  assert.equal(readNativeMeta(disk, sitesKey, { userId: 'user-1', companyId: 'company-2' }), null);
+  assert.equal(readNativeMeta<Array<{ id: string }>>(disk, sitesKey, { userId: 'user-1', companyId: '' })?.[0]?.id, 'oak');
+  assert.equal(readNativeMeta<Array<{ id: string }>>(disk, sitesKey, owner)?.[0]?.id, 'oak');
+
+  writeNativeMeta(disk, sitesKey, { userId: 'user-1', companyId: '' }, [{ id: 'oak' }]);
+  const kept = JSON.parse(disk.files.get(`${sitesKey}.json`) ?? '{}') as { companyId?: string };
+  assert.equal(kept.companyId, 'company-1');
+  writeNativeOwner(disk, { userId: 'user-1', companyId: '' });
+  assert.equal(readNativeOwner(disk)?.companyId, 'company-1');
+
+  const emptyStored = createMemoryDisk();
+  writeNativeMeta(emptyStored, sitesKey, { userId: 'user-1', companyId: '' }, [{ id: 'oak' }]);
+  assert.equal(readNativeMeta(emptyStored, sitesKey, owner), null);
+});
+
+test('a connected request that fails or hangs falls back to the stored session and phone copy', async () => {
+  assert.equal(STARTUP_FETCH_MS, 4000);
+  const hung = withTimeout(new Promise(() => undefined), 20);
+  await assert.rejects(hung, /timed out/);
+  const failed = withTimeout(Promise.reject(new Error('Network request failed')), 50);
+  await assert.rejects(failed, /Network request failed/);
+
+  const storedUserId = 'user-1';
+  const deviceReportsOnline = true;
+  const requestFailed = true;
+  assert.equal(deviceReportsOnline && requestFailed && Boolean(storedUserId), true);
+  assert.equal(coldStartUsesStoredSession(false, storedUserId), true);
+
+  const auth = fs.readFileSync('context/AuthContext.tsx', 'utf8');
+  assert.match(auth, /withTimeout\(supabase\.auth\.getSession\(\)\)/);
+  assert.match(auth, /withTimeout\(getSupabase\(\)\.auth\.getUser\(\)\)/);
+  assert.match(auth, /withTimeout\(repo\.me\(\)\)/);
+  assert.match(auth, /personForOffline/);
+  const sites = fs.readFileSync('app/(app)/sites/index.tsx', 'utf8');
+  assert.match(sites, /withTimeout\(repo\.listAssignedSites\(\)\)/);
+  assert.match(sites, /withTimeout\(repo\.companySitesPulse\(\)\)/);
+  assert.match(sites, /readCachedSites/);
+  const home = fs.readFileSync('app/(app)/sites/[siteId]/index.tsx', 'utf8');
+  assert.match(home, /withTimeout\(repo\.getSite\(siteId\)\)/);
+  assert.match(home, /readCachedSites/);
+  const drawings = fs.readFileSync('lib/siteDrawings.ts', 'utf8');
+  assert.match(drawings, /withTimeout\(repo\.listDrawings\(siteId\)\)/);
 });

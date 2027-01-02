@@ -57,8 +57,17 @@ export function createMemoryDisk(seed?: {
   };
 }
 
+/** Current company unknown offline may read a matching user's record. Otherwise companies must match exactly. */
+export function companyScopeAllows(storedCompany: string, currentCompany: string): boolean {
+  if (!currentCompany) return true;
+  return storedCompany === currentCompany;
+}
+
 export function writeNativeOwner(disk: NativeDisk, owner: NativeOwner) {
-  disk.write(OWNER_FILE, JSON.stringify(owner));
+  const previous = readNativeOwner(disk);
+  const companyId =
+    owner.companyId || (previous?.userId === owner.userId ? previous.companyId : '') || '';
+  disk.write(OWNER_FILE, JSON.stringify({ userId: owner.userId, companyId }));
 }
 
 export function readNativeOwner(disk: NativeDisk): NativeOwner | null {
@@ -77,7 +86,17 @@ export function readNativeOwner(disk: NativeDisk): NativeOwner | null {
 }
 
 export function writeNativeMeta<T>(disk: NativeDisk, key: string, owner: NativeOwner, value: T) {
-  const envelope: MetaEnvelope<T> = { userId: owner.userId, companyId: owner.companyId, value };
+  let companyId = owner.companyId;
+  if (!companyId) {
+    try {
+      const raw = disk.read(nativeMetaFileName(key));
+      const previous = raw ? (JSON.parse(raw) as MetaEnvelope<T>) : null;
+      if (previous?.userId === owner.userId && previous.companyId) companyId = previous.companyId;
+    } catch {
+      companyId = owner.companyId;
+    }
+  }
+  const envelope: MetaEnvelope<T> = { userId: owner.userId, companyId, value };
   disk.write(nativeMetaFileName(key), JSON.stringify(envelope));
 }
 
@@ -88,7 +107,7 @@ export function readNativeMeta<T>(disk: NativeDisk, key: string, owner: NativeOw
     if (!raw) return null;
     const parsed = JSON.parse(raw) as MetaEnvelope<T>;
     if (parsed?.userId !== owner.userId) return null;
-    if (owner.companyId && parsed.companyId && parsed.companyId !== owner.companyId) return null;
+    if (!companyScopeAllows(parsed.companyId ?? '', owner.companyId)) return null;
     return parsed.value ?? null;
   } catch {
     return null;

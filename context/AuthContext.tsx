@@ -14,6 +14,8 @@ import { bindJoinCodeCacheOwner, clearJoinCodeCache } from '@/lib/joinCodeCache'
 import { joinCodeCachePort } from '@/lib/joinCodeCacheStorage';
 import { clearOwnedQueues } from '@/lib/unsentQueue';
 import { clearCachedPdfs } from '@/lib/pdfCacheFiles';
+import { withTimeout } from '@/lib/requestTimeout';
+import { clearShareCache } from '@/lib/shareCacheFiles';
 import { adoptCacheOwner, cacheOwnerUserId, deleteAllDrawingCaches } from '@/lib/offline';
 import { readNativePersonFile, writeNativePersonFile } from '@/lib/nativeDisk';
 import { coldStartUsesStoredSession } from '@/lib/offlineSession';
@@ -68,6 +70,7 @@ async function bindCache(userId: string | null, companyId = '') {
       await deleteAllDrawingCaches();
       await clearJoinCodeCache(joinCodeCachePort());
       await clearCachedPdfs();
+      await clearShareCache();
     }
   } catch {
     // A failed wipe must not keep the previous owner's drawings readable.
@@ -178,7 +181,7 @@ function personForOffline(userId: string, email: string | null): Person {
 
 async function classifyOnlineUser(): Promise<UserCheck> {
   try {
-    const { data, error } = await getSupabase().auth.getUser();
+    const { data, error } = await withTimeout(getSupabase().auth.getUser());
     return userCheckOutcome(
       error ? { name: error.name, status: error.status, code: error.code } : null,
       Boolean(data.user?.id)
@@ -196,7 +199,7 @@ async function personForStoredUser(
   if (online === 'rejected') return null;
   if (online === 'offline') return personForOffline(userId, email);
   try {
-    const me = await repo.me();
+    const me = await withTimeout(repo.me());
     if (me?.auth_user_id) {
       writeRemembered(me);
       return me;
@@ -216,7 +219,16 @@ async function restoreStoredSession(): Promise<{ userId: string | null; person: 
     return { userId: storedFirst.userId, person, rejected: false };
   }
   const supabase = getSupabase();
-  const { data } = await supabase.auth.getSession();
+  let data: { session: { user?: { id?: string; email?: string | null } | null } | null };
+  try {
+    data = (await withTimeout(supabase.auth.getSession())).data;
+  } catch {
+    if (storedFirst) {
+      const person = personForOffline(storedFirst.userId, storedFirst.email);
+      return { userId: storedFirst.userId, person, rejected: false };
+    }
+    return { userId: null, person: null, rejected: false };
+  }
   const fromClient = data.session?.user?.id
     ? { userId: data.session.user.id, email: data.session.user.email ?? null }
     : null;

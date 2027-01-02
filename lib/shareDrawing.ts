@@ -12,6 +12,7 @@ export type ShareDrawingInput = {
   readCachedBytes?: (uri: string) => Promise<Uint8Array>;
   downloadNative?: (url: string, filename: string) => Promise<string>;
   shareNative?: (uri: string, filename: string) => Promise<void>;
+  removeNativeTemp?: (filename: string) => void;
   canShareFiles?: (file: { name: string; type: string }) => boolean;
   shareWeb?: (file: { name: string; type: string; bytes: Uint8Array }) => Promise<void>;
   downloadWeb?: (bytes: Uint8Array | null, href: string, filename: string) => Promise<void>;
@@ -28,7 +29,11 @@ export async function shareDrawing(input: ShareDrawingInput): Promise<'shared' |
     }
     if (!input.remoteUri || !input.downloadNative) throw new Error('Could not share the sheet.');
     const cached = await input.downloadNative(input.remoteUri, filename);
-    await input.shareNative(cached, filename);
+    try {
+      await input.shareNative(cached, filename);
+    } finally {
+      input.removeNativeTemp?.(filename);
+    }
     return 'shared';
   }
 

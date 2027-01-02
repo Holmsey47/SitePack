@@ -16,6 +16,7 @@ import { badgeReadIsCurrent } from '@/data/siteListSeen';
 import type { HomeSite, PulseRow } from '@/data/types';
 import { workingRows } from '@/data/walk';
 import { cacheAssignedSites, cachePulseSites, readCachedPulseSites, readCachedSites, readPackMeta } from '@/lib/offline';
+import { withTimeout } from '@/lib/requestTimeout';
 import { packIsStale } from '@/lib/offlinePack';
 import { syncAssignedPacks } from '@/lib/syncPacks';
 import { confirmQueued, SAVED_ON_PHONE, type QueuedSeen, type SeenNotice } from '@/lib/drawingSeenQueue';
@@ -54,8 +55,7 @@ export default function SitesScreen() {
       if (!person) return;
       let active = true;
       if (person.role === 'operative') {
-        repo
-          .listAssignedSites()
+        withTimeout(repo.listAssignedSites())
           .then((next) => {
             if (!active) return;
             setMine(next);
@@ -78,8 +78,7 @@ export default function SitesScreen() {
           active = false;
         };
       }
-      repo
-        .companySitesPulse()
+      withTimeout(repo.companySitesPulse())
         .then((next) => {
           if (!active) return;
           setRows(next);

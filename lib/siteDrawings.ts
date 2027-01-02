@@ -2,6 +2,7 @@ import { repo } from '@/data/index';
 import type { Drawing } from '@/data/types';
 import { cacheSiteDrawings, readCachedSiteDrawings, readPackMeta } from '@/lib/offline';
 import { drawingsFromPackItems } from '@/lib/offlinePack';
+import { withTimeout } from '@/lib/requestTimeout';
 import { deviceIsOnline } from '@/lib/variationQueue';
 
 /** Live list when the network works. Otherwise the last list, then the downloaded pack. */
@@ -9,7 +10,7 @@ export async function loadSiteDrawings(siteId: string): Promise<{ drawings: Draw
   const online = await deviceIsOnline();
   if (!online) return { drawings: readOfflineSiteDrawings(siteId), fromPhone: true };
   try {
-    const drawings = await repo.listDrawings(siteId);
+    const drawings = await withTimeout(repo.listDrawings(siteId));
     cacheSiteDrawings(siteId, drawings);
     return { drawings, fromPhone: false };
   } catch {
